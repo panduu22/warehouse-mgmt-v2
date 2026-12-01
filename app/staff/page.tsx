@@ -5,9 +5,11 @@ import {
   Loader2,
   Users,
   UserPlus,
-  Shield
+  Shield,
+  KeyRound
 } from "lucide-react";
 import { useSession } from "next-auth/react";
+import { AdminResetPasswordModal, ResetTargetUser } from "@/components/AdminResetPasswordModal";
 
 // A user is "currently active" if they logged in within the last 15 minutes
 const ACTIVE_THRESHOLD_MS = 15 * 60 * 1000;
@@ -55,6 +57,8 @@ export default function StaffPage() {
 
   const [activeUsers, setActiveUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selectedUser, setSelectedUser] = useState<ResetTargetUser | null>(null);
+  const [resetModalUser, setResetModalUser] = useState<ResetTargetUser | null>(null);
   
   // Assignment state
   const [emailsInput, setEmailsInput] = useState<string>("");
@@ -132,30 +136,15 @@ export default function StaffPage() {
     }
   };
 
-  const handleResetPassword = async (userId: string, email: string) => {
-    const newPassword = prompt(`Enter new password for ${email} (minimum 6 characters):`);
-    if (newPassword === null) return;
-    if (newPassword.trim().length < 6) {
-      alert("Password must be at least 6 characters long.");
-      return;
-    }
-
-    try {
-      const res = await fetch("/api/admin/users/reset-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId, newPassword: newPassword.trim() })
-      });
-
-      if (res.ok) {
-        alert("Password reset successfully!");
-      } else {
-        const data = await res.json();
-        alert(data.error || "Failed to reset password.");
-      }
-    } catch (e) {
-      alert("An error occurred while resetting password.");
-    }
+  const openResetPasswordModal = (u: any) => {
+    const target: ResetTargetUser = {
+      _id: u._id,
+      name: u.name,
+      email: u.email,
+      role: u.role,
+    };
+    setSelectedUser(target);
+    setResetModalUser(target);
   };
 
   const handleRevokeAccess = async (userId: string, warehouseId: string, email: string) => {
@@ -281,6 +270,32 @@ export default function StaffPage() {
         </div>
         
         <div className="bg-card rounded-2xl border border-border shadow-erp-card">
+          {isSuperAdmin && selectedUser && (
+            <div className="px-6 py-3.5 bg-primary/5 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-t-2xl">
+              <div className="text-xs">
+                <span className="text-muted-foreground font-semibold uppercase tracking-wider mr-2">
+                  Selected User:
+                </span>
+                <span className="font-bold text-foreground">{selectedUser.name || selectedUser.email}</span>
+                <span className="text-muted-foreground ml-1.5">({selectedUser.email} · {selectedUser.role})</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setResetModalUser(selectedUser)}
+                  className="inline-flex items-center gap-1.5 text-xs text-primary-foreground font-bold px-3.5 py-2 rounded-lg bg-primary hover:bg-primary/90 transition-colors shadow-sm"
+                >
+                  <KeyRound className="w-3.5 h-3.5" />
+                  Reset Password
+                </button>
+                <button
+                  onClick={() => setSelectedUser(null)}
+                  className="text-xs text-muted-foreground hover:text-foreground font-semibold px-2 py-1.5"
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+          )}
           <div className="p-6">
             <div className="space-y-6">
                 {isSuperAdmin && (
@@ -296,13 +311,18 @@ export default function StaffPage() {
                             const assignedW = u.assignedWarehouses?.[0];
                             const wId = assignedW?.warehouseId?._id?.toString() || assignedW?.warehouseId?.toString();
                             const status = getStatus(u.lastLoginAt);
+                            const isSelected = selectedUser?._id === u._id;
                             const emailColorClass =
                               status === "active"   ? "text-emerald-500 font-bold" :
                               status === "offline"  ? "text-emerald-700 dark:text-emerald-400 font-bold" :
                               "text-rose-500 font-bold";
 
                             return (
-                                <div key={u._id} className="flex justify-between items-center py-4 text-sm font-medium">
+                                <div
+                                  key={u._id}
+                                  onClick={() => isSuperAdmin && setSelectedUser({ _id: u._id, name: u.name, email: u.email, role: u.role })}
+                                  className={`flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 py-4 px-3 -mx-3 rounded-xl text-sm font-medium transition-colors ${isSuperAdmin ? "cursor-pointer" : ""} ${isSelected ? "bg-primary/5 ring-1 ring-primary/30" : "hover:bg-muted/40"}`}
+                                >
                                 <div className="flex items-center gap-4 min-w-0">
                                     <div className="w-10 h-10 rounded-full bg-amber-500/10 flex items-center justify-center shrink-0">
                                         <Shield className="w-5 h-5 text-amber-600 dark:text-amber-400" />
@@ -315,15 +335,24 @@ export default function StaffPage() {
                                         <span className="text-xs text-muted-foreground">{u.name}</span>
                                     </div>
                                 </div>
-                                <div className="flex items-center gap-2 shrink-0">
+                                <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+                                    {isSuperAdmin && (
+                                      <button
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            openResetPasswordModal(u);
+                                          }}
+                                          className="inline-flex items-center gap-1.5 text-xs text-primary hover:bg-primary/15 font-bold px-3 py-1.5 rounded-lg bg-primary/10 transition-colors"
+                                      >
+                                          <KeyRound className="w-3.5 h-3.5" />
+                                          Reset Password
+                                      </button>
+                                    )}
                                     <button
-                                        onClick={() => handleResetPassword(u._id, u.email)}
-                                        className="text-xs text-primary hover:underline font-bold px-3 py-1.5 rounded-lg bg-primary/10"
-                                    >
-                                        Reset Password
-                                    </button>
-                                    <button
-                                        onClick={() => handleRevokeAccess(u._id, wId, u.email)}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleRevokeAccess(u._id, wId, u.email);
+                                        }}
                                         className="text-xs text-destructive hover:underline font-bold px-3 py-1.5 rounded-lg bg-destructive/10"
                                     >
                                         Revoke Access
@@ -353,13 +382,18 @@ export default function StaffPage() {
                               const assignedW = u.assignedWarehouses?.[0];
                               const wId = assignedW?.warehouseId?._id?.toString() || assignedW?.warehouseId?.toString();
                               const status = getStatus(u.lastLoginAt);
+                              const isSelected = selectedUser?._id === u._id;
                               const emailColorClass =
                                 status === "active"   ? "text-emerald-500 font-bold" :
                                 status === "offline"  ? "text-emerald-700 dark:text-emerald-400 font-bold" :
                                 "text-rose-500 font-bold";
 
                               return (
-                                  <div key={u._id} className="flex justify-between items-center py-4 text-sm font-medium">
+                                  <div
+                                    key={u._id}
+                                    onClick={() => isSuperAdmin && setSelectedUser({ _id: u._id, name: u.name, email: u.email, role: u.role })}
+                                    className={`flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 py-4 px-3 -mx-3 rounded-xl text-sm font-medium transition-colors ${isSuperAdmin ? "cursor-pointer" : ""} ${isSelected ? "bg-primary/5 ring-1 ring-primary/30" : "hover:bg-muted/40"}`}
+                                  >
                                   <div className="flex items-center gap-4 min-w-0">
                                       <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
                                           <Users className="w-5 h-5 text-primary" />
@@ -372,15 +406,24 @@ export default function StaffPage() {
                                           <span className="text-xs text-muted-foreground">{u.name}</span>
                                       </div>
                                   </div>
-                                  <div className="flex items-center gap-2 shrink-0">
+                                  <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+                                      {isSuperAdmin && (
+                                        <button
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              openResetPasswordModal(u);
+                                            }}
+                                            className="inline-flex items-center gap-1.5 text-xs text-primary hover:bg-primary/15 font-bold px-3 py-1.5 rounded-lg bg-primary/10 transition-colors"
+                                        >
+                                            <KeyRound className="w-3.5 h-3.5" />
+                                            Reset Password
+                                        </button>
+                                      )}
                                       <button
-                                          onClick={() => handleResetPassword(u._id, u.email)}
-                                          className="text-xs text-primary hover:underline font-bold px-3 py-1.5 rounded-lg bg-primary/10"
-                                      >
-                                          Reset Password
-                                      </button>
-                                      <button
-                                          onClick={() => handleRevokeAccess(u._id, wId, u.email)}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            handleRevokeAccess(u._id, wId, u.email);
+                                          }}
                                           className="text-xs text-destructive hover:underline font-bold px-3 py-1.5 rounded-lg bg-destructive/10"
                                       >
                                           Revoke Access
@@ -396,6 +439,13 @@ export default function StaffPage() {
           </div>
         </div>
       </div>
+
+      <AdminResetPasswordModal
+        user={resetModalUser}
+        open={Boolean(resetModalUser)}
+        onClose={() => setResetModalUser(null)}
+        onSuccess={fetchData}
+      />
     </div>
   );
 }

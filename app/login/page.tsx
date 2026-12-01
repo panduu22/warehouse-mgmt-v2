@@ -1,18 +1,25 @@
 "use client";
 
 import { signIn } from "next-auth/react";
-import { useState } from "react";
-import { Loader2, Mail, Lock, AlertCircle } from "lucide-react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { Loader2, Mail, Lock, AlertCircle, CheckCircle2 } from "lucide-react";
 
-export default function LoginPage() {
+function LoginForm() {
+  const searchParams = useSearchParams();
+  const passwordUpdated = searchParams.get("passwordUpdated") === "1";
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [showForgotPassword, setShowForgotPassword] = useState(false);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    setShowForgotPassword(false);
 
     if (!email.trim() || !password.trim()) {
       setError("Please enter both email and password.");
@@ -36,6 +43,10 @@ export default function LoginPage() {
             break;
           case "INCORRECT_PASSWORD":
             setError("Incorrect password. Please try again.");
+            setShowForgotPassword(true);
+            break;
+          case "TEMPORARY_PASSWORD_EXPIRED":
+            setError("Your temporary password has expired. Please contact your SUPER_ADMIN again.");
             break;
           case "ACCOUNT_INACTIVE":
             setError("Your account is currently inactive. Contact your admin.");
@@ -50,7 +61,13 @@ export default function LoginPage() {
             setError("Authentication failed. Please verify credentials.");
         }
       } else if (res?.ok) {
-        window.location.href = "/dashboard";
+        const sessionRes = await fetch("/api/auth/session");
+        const sessionData = sessionRes.ok ? await sessionRes.json() : null;
+        if (sessionData?.user?.mustChangePassword) {
+          window.location.href = "/change-password";
+        } else {
+          window.location.href = "/dashboard";
+        }
       }
     } catch (err) {
       setError("An unexpected error occurred. Please try again.");
@@ -72,7 +89,7 @@ export default function LoginPage() {
 
       {/* Login Card */}
       <div className="relative z-10 w-full max-w-md p-8 rounded-3xl backdrop-blur-xl bg-black/40 border border-white/10 shadow-[0_0_40px_rgba(0,0,0,0.5)]">
-        
+
         <div className="mb-8 text-center flex flex-col items-center">
             <div className="mb-4">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -85,6 +102,13 @@ export default function LoginPage() {
             <h1 className="text-2xl font-bold text-white tracking-tight mb-1">Welcome Back</h1>
             <p className="text-white/60 text-sm">Sign in to your AdithyaTech account</p>
         </div>
+
+        {passwordUpdated && !error && (
+          <div className="mb-6 flex items-center gap-2 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-sm font-medium">
+            <CheckCircle2 className="w-5 h-5 shrink-0" />
+            <span>Password updated successfully. Please sign in with your new password.</span>
+          </div>
+        )}
 
         {error && (
           <div className="mb-6 flex items-center gap-2 p-4 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-sm font-medium">
@@ -125,11 +149,24 @@ export default function LoginPage() {
                 type="password"
                 required
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (showForgotPassword) setShowForgotPassword(false);
+                }}
                 placeholder="••••••••"
                 className="w-full bg-white/5 text-white placeholder-white/30 rounded-xl pl-11 pr-4 py-3 border border-white/10 focus:border-white/20 focus:ring-2 focus:ring-white/10 font-bold text-sm outline-none transition-all"
               />
             </div>
+            {showForgotPassword && (
+              <div className="flex justify-end pt-1">
+                <Link
+                  href="/forgot-password"
+                  className="text-xs font-semibold text-white/80 hover:text-white underline underline-offset-4 transition-colors"
+                >
+                  Forgot Password?
+                </Link>
+              </div>
+            )}
           </div>
 
           <button
@@ -146,10 +183,24 @@ export default function LoginPage() {
         </form>
 
       </div>
-      
+
       <div className="absolute bottom-6 text-center text-white/30 text-xs font-medium uppercase tracking-[0.2em]">
         &copy; 2026 ADITHYA TECH
       </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center bg-black">
+          <Loader2 className="w-8 h-8 text-white animate-spin" />
+        </div>
+      }
+    >
+      <LoginForm />
+    </Suspense>
   );
 }

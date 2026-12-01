@@ -9,7 +9,8 @@ import {
   Edit3,
   Loader2,
   Trash2,
-  PlusCircle
+  PlusCircle,
+  KeyRound
 } from "lucide-react";
 import clsx from "clsx";
 import { formatIST } from "@/lib/dateUtils";
@@ -44,6 +45,7 @@ export default function AdminActivityPage() {
       case "LOAD_VEHICLE":   return <Truck className="w-5 h-5 text-amber-500" />;
       case "VERIFY_TRIP":    return <Truck className="w-5 h-5 text-emerald-500" />;
       case "GENERATE_BILL":  return <Receipt className="w-5 h-5 text-primary" />;
+      case "ADMIN_PASSWORD_RESET": return <KeyRound className="w-5 h-5 text-amber-500" />;
       default:               return <History className="w-5 h-5 text-muted-foreground" />;
     }
   };
@@ -56,6 +58,7 @@ export default function AdminActivityPage() {
       case "LOAD_VEHICLE":   return "bg-amber-500/10 border-amber-500/20";
       case "VERIFY_TRIP":    return "bg-emerald-500/10 border-emerald-500/20";
       case "GENERATE_BILL":  return "bg-primary/10 border-primary/20";
+      case "ADMIN_PASSWORD_RESET": return "bg-amber-500/10 border-amber-500/20";
       default:               return "bg-muted border-border";
     }
   };

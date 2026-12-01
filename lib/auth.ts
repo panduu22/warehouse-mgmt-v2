@@ -64,6 +64,15 @@ export const authOptions: NextAuthOptions = {
                 if (!isPasswordValid) {
                     throw new Error("INCORRECT_PASSWORD");
                 }
+
+                // Check temporary password expiry if this account is pending an admin password reset
+                if (
+                    user.mustChangePassword &&
+                    user.temporaryPasswordExpiresAt &&
+                    new Date() > new Date(user.temporaryPasswordExpiresAt)
+                ) {
+                    throw new Error("TEMPORARY_PASSWORD_EXPIRED");
+                }
                 
                 return {
                     id: user._id.toString(),
@@ -71,6 +80,10 @@ export const authOptions: NextAuthOptions = {
                     email: user.email,
                     role: user.role,
                     mustChangePassword: user.mustChangePassword,
+                    isTemporaryPasswordReset: Boolean(
+                        user.mustChangePassword &&
+                        (user.temporaryPasswordExpiresAt || user.passwordResetAt)
+                    ),
                 } as any;
             }
         })
@@ -102,6 +115,7 @@ export const authOptions: NextAuthOptions = {
                 token.id = user.id;
                 token.role = (user as any).role;
                 token.mustChangePassword = (user as any).mustChangePassword;
+                token.isTemporaryPasswordReset = (user as any).isTemporaryPasswordReset;
             }
             return token;
         },
@@ -109,7 +123,7 @@ export const authOptions: NextAuthOptions = {
             if (session.user?.email) {
                 await dbConnect();
                 const normalizedEmail = session.user.email.trim().toLowerCase();
-                const dbUser = await User.findOne({ email: normalizedEmail });
+                const dbUser = await User.findOne({ email: normalizedEmail }).select("-password");
                 if (dbUser) {
                     const canonicalRole = dbUser.role;
                     let primaryWarehouseId: string | undefined;
@@ -125,6 +139,10 @@ export const authOptions: NextAuthOptions = {
                         activeWarehouseId: dbUser.activeWarehouseId?.toString(),
                         warehouseId: primaryWarehouseId,
                         mustChangePassword: dbUser.mustChangePassword,
+                        isTemporaryPasswordReset: Boolean(
+                            dbUser.mustChangePassword &&
+                            (dbUser.temporaryPasswordExpiresAt || dbUser.passwordResetAt)
+                        ),
                     } as any;
                 }
             }

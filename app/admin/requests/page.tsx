@@ -5,9 +5,11 @@ import {
   ShieldCheck,
   Loader2,
   Shield,
-  Users
+  Users,
+  KeyRound
 } from "lucide-react";
 import { useSession } from "next-auth/react";
+import { AdminResetPasswordModal, ResetTargetUser } from "@/components/AdminResetPasswordModal";
 
 // ─── Status helpers ──────────────────────────────────────────────────────────
 const ACTIVE_THRESHOLD_MS = 15 * 60 * 1000;
@@ -59,6 +61,7 @@ export default function AdminRequestsPage() {
 
   // Reassignment state
   const [reassigningEmail, setReassigningEmail] = useState<string | null>(null);
+  const [resetModalUser, setResetModalUser] = useState<ResetTargetUser | null>(null);
 
   useEffect(() => {
     fetchData();
@@ -391,12 +394,21 @@ export default function AdminRequestsPage() {
                             </div>
                             <div className="flex items-center gap-2 shrink-0">
                               {isSuperAdmin && (
-                                <button
-                                  onClick={() => handleRevokeAccess(u._id, selectedWarehouse._id, u.email, selectedWarehouse.name)}
-                                  className="text-xs text-destructive hover:underline font-bold px-2 py-1 rounded-lg bg-destructive/10"
-                                >
-                                  Revoke
-                                </button>
+                                <>
+                                  <button
+                                    onClick={() => setResetModalUser({ _id: u._id, name: u.name, email: u.email, role: u.role })}
+                                    className="inline-flex items-center gap-1 text-xs text-primary hover:underline font-bold px-2 py-1 rounded-lg bg-primary/10"
+                                  >
+                                    <KeyRound className="w-3 h-3" />
+                                    Reset Password
+                                  </button>
+                                  <button
+                                    onClick={() => handleRevokeAccess(u._id, selectedWarehouse._id, u.email, selectedWarehouse.name)}
+                                    className="text-xs text-destructive hover:underline font-bold px-2 py-1 rounded-lg bg-destructive/10"
+                                  >
+                                    Revoke
+                                  </button>
+                                </>
                               )}
                             </div>
                           </div>
@@ -458,6 +470,14 @@ export default function AdminRequestsPage() {
                                   ) : (
                                     <>
                                       <button
+                                        onClick={() => setResetModalUser({ _id: u._id, name: u.name, email: u.email, role: u.role })}
+                                        className="inline-flex items-center gap-1 text-xs text-primary hover:underline font-bold"
+                                      >
+                                        <KeyRound className="w-3 h-3" />
+                                        Reset Password
+                                      </button>
+                                      <span className="text-muted-foreground/30 text-xs">|</span>
+                                      <button
                                         onClick={() => setReassigningEmail(u.email)}
                                         className="text-xs text-primary hover:underline font-bold"
                                       >
@@ -491,6 +511,13 @@ export default function AdminRequestsPage() {
           </div>
         </div>
       </div>
+
+      <AdminResetPasswordModal
+        user={resetModalUser}
+        open={Boolean(resetModalUser)}
+        onClose={() => setResetModalUser(null)}
+        onSuccess={fetchData}
+      />
     </div>
   );
 }

@@ -131,6 +131,7 @@ export default withAuth(
         if (
           pathname === "/" ||
           pathname === "/login" ||
+          pathname === "/forgot-password" ||
           pathname.startsWith("/api/auth") ||
           pathname === "/manifest.json" ||
           pathname === "/sw.js" ||

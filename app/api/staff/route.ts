@@ -76,14 +76,14 @@ export async function GET() {
     const staff = await User.find({
       role: 'STAFF',
       'assignedWarehouses.warehouseId': warehouseId,
-    }).lean();
+    }).select('-password').lean();
     const enriched = await enrichWithLoginStatus(staff);
     return NextResponse.json(enriched);
   }
 
   // Staff role: return only themselves
   if (callerRole === 'STAFF') {
-    const self = await User.findOne({ email: userEmail }).lean();
+    const self = await User.findOne({ email: userEmail }).select('-password').lean();
     const enriched = self ? await enrichWithLoginStatus([self]) : [];
     return NextResponse.json(enriched);
   }

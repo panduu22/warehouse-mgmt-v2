@@ -14,6 +14,9 @@ export interface IUser extends Document {
     }[];
     password?: string;
     mustChangePassword: boolean;
+    temporaryPasswordExpiresAt?: Date | null;
+    passwordResetAt?: Date | null;
+    passwordResetBy?: mongoose.Types.ObjectId | null;
     isActive: boolean;
     createdAt: Date;
     updatedAt: Date;
@@ -35,6 +38,9 @@ const UserSchema: Schema<IUser> = new Schema(
         }],
         password: { type: String },
         mustChangePassword: { type: Boolean, default: true },
+        temporaryPasswordExpiresAt: { type: Date, default: null },
+        passwordResetAt: { type: Date, default: null },
+        passwordResetBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
         isActive: { type: Boolean, default: true },
     },
     { timestamps: true }

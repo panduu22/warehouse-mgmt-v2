@@ -26,6 +26,8 @@ export function DashboardClient({ initialData, user, warehouses }: { initialData
     const [dashboardData, setDashboardData] = useState<any>(initialData);
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [lastUpdated, setLastUpdated] = useState(new Date());
+    const [showProductSearch, setShowProductSearch] = useState(false);
+    const [productSearch, setProductSearch] = useState("");
 
     useEffect(() => {
         const hour = new Date().getHours();
@@ -117,11 +119,14 @@ export function DashboardClient({ initialData, user, warehouses }: { initialData
             { Metric: "Balance Collected Today", Value: `₹${dashboardData.balanceStats?.totalCollectedToday || 0}`, Growth: "-" }
         ];
         
-        const productSalesData = dashboardData.topProducts.map((p: any) => ({
-            "Product Name": p._id,
+        const productSalesData = dashboardData.topProducts.map((p: any, idx: number) => ({
+            "Rank": p.rank ?? idx + 1,
+            "Product Name": p.name || p._id,
             "Pack": p.pack,
             "Flavour": p.flavour,
-            "Total Quantity Sold": p.totalQty,
+            "Cases Sold": (p.looseBottles ?? 0) > 0
+                ? `${p.casesSold ?? 0} Cases + ${p.looseBottles} Bottles`
+                : `${p.casesSold ?? 0} Cases`,
             "Total Revenue Generated": `₹${p.totalSales}`
         }));
         
@@ -129,6 +134,9 @@ export function DashboardClient({ initialData, user, warehouses }: { initialData
             "Vehicle Number": v.number,
             "Driver": v.driver,
             "Trip Count": v.tripCount,
+            "Cases Sold": (v.looseBottles ?? 0) > 0
+                ? `${v.casesSold ?? 0} Cases + ${v.looseBottles} Bottles`
+                : `${v.casesSold ?? 0} Cases`,
             "Total Sales Generated": `₹${v.totalSales}`
         }));
 
@@ -279,24 +287,26 @@ export function DashboardClient({ initialData, user, warehouses }: { initialData
             ) : null}
 
             {/* Quick Actions */}
-            <motion.div 
-                initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.1 }}
-                className="grid grid-cols-2 md:grid-cols-4 gap-3"
-            >
-                {[
-                    { href: "/trips/new", icon: Truck, label: "Load Vehicle", color: "primary", bg: "bg-primary/10", text: "text-primary", hover: "hover:border-primary/25 hover:bg-primary/5" },
-                    { href: "/trips", icon: ClipboardCheck, label: "Verify Trips", color: "blue", bg: "bg-blue-500/10", text: "text-blue-600", hover: "hover:border-blue-500/25 hover:bg-blue-50" },
-                    { href: "/stock/add", icon: Package, label: "Add Stock", color: "emerald", bg: "bg-emerald-500/10", text: "text-emerald-600", hover: "hover:border-emerald-500/25 hover:bg-emerald-50" },
-                    { href: "/bills", icon: Receipt, label: "View Invoices", color: "amber", bg: "bg-amber-500/10", text: "text-amber-600", hover: "hover:border-amber-500/25 hover:bg-amber-50" },
-                ].map(({ href, icon: Icon, label, bg, text, hover }) => (
-                    <Link key={href} href={href} className={`group bg-card border border-border ${hover} p-5 rounded-2xl shadow-erp-card hover:shadow-erp-hover flex flex-col items-center justify-center gap-3 transition-all duration-200`}>
-                        <div className={`w-11 h-11 rounded-2xl ${bg} ${text} flex items-center justify-center group-hover:scale-105 transition-transform duration-200`}>
-                            <Icon className="w-5 h-5" />
-                        </div>
-                        <span className={`text-xs font-semibold text-muted-foreground group-hover:${text} transition-colors text-center leading-tight`}>{label}</span>
-                    </Link>
-                ))}
-            </motion.div>
+            {user?.role !== "WAREHOUSE_ADMIN" && (
+                <motion.div 
+                    initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.1 }}
+                    className="grid grid-cols-2 md:grid-cols-4 gap-3"
+                >
+                    {[
+                        { href: "/trips/new", icon: Truck, label: "Load Vehicle", color: "primary", bg: "bg-primary/10", text: "text-primary", hover: "hover:border-primary/25 hover:bg-primary/5" },
+                        { href: "/trips", icon: ClipboardCheck, label: "Verify Trips", color: "blue", bg: "bg-blue-500/10", text: "text-blue-600", hover: "hover:border-blue-500/25 hover:bg-blue-50" },
+                        { href: "/stock/add", icon: Package, label: "Add Stock", color: "emerald", bg: "bg-emerald-500/10", text: "text-emerald-600", hover: "hover:border-emerald-500/25 hover:bg-emerald-50" },
+                        { href: "/bills", icon: Receipt, label: "View Invoices", color: "amber", bg: "bg-amber-500/10", text: "text-amber-600", hover: "hover:border-amber-500/25 hover:bg-amber-50" },
+                    ].map(({ href, icon: Icon, label, bg, text, hover }) => (
+                        <Link key={href} href={href} className={`group bg-card border border-border ${hover} p-5 rounded-2xl shadow-erp-card hover:shadow-erp-hover flex flex-col items-center justify-center gap-3 transition-all duration-200`}>
+                            <div className={`w-11 h-11 rounded-2xl ${bg} ${text} flex items-center justify-center group-hover:scale-105 transition-transform duration-200`}>
+                                <Icon className="w-5 h-5" />
+                            </div>
+                            <span className={`text-xs font-semibold text-muted-foreground group-hover:${text} transition-colors text-center leading-tight`}>{label}</span>
+                        </Link>
+                    ))}
+                </motion.div>
+            )}
 
             {/* KPI Stats Grid */}
             <motion.div 
@@ -368,16 +378,6 @@ export function DashboardClient({ initialData, user, warehouses }: { initialData
 
                 <motion.div variants={itemVariants}>
                     <StatCard
-                        title="🔴 Balance Outstanding"
-                        value={`₹${(dashboardData.balanceStats?.totalOutstandingBalance || 0).toLocaleString('en-IN')}`}
-                        icon={AlertCircle}
-                        color="rose"
-                        subtitle="Across all vehicles"
-                    />
-                </motion.div>
-
-                <motion.div variants={itemVariants}>
-                    <StatCard
                         title="💵 Cash / Collected"
                         value={`₹${(dashboardData.balanceStats?.totalCollectedToday || 0).toLocaleString('en-IN')}`}
                         icon={TrendingUp}
@@ -411,33 +411,109 @@ export function DashboardClient({ initialData, user, warehouses }: { initialData
                 {/* Top Selling Products */}
                 <Card className="border-border shadow-erp-card rounded-2xl overflow-hidden">
                     <CardHeader className="border-b border-border/60 pb-3 pt-4 px-5">
-                        <CardTitle className="text-sm font-semibold text-foreground">Top Selling Products</CardTitle>
-                    </CardHeader>
-                    <CardContent className="p-0">
-                        {dashboardData.topProducts.length === 0 ? (
-                            <div className="text-center py-12 text-muted-foreground text-sm flex flex-col items-center gap-2">
-                                <Package className="w-8 h-8 opacity-20" />
-                                No product sales in this period.
-                            </div>
-                        ) : (
-                            <div className="divide-y divide-border/60">
-                                {dashboardData.topProducts.map((p: any, i: number) => (
-                                    <div key={`${p._id}-${i}`} className="px-5 py-3.5 flex items-center justify-between hover:bg-muted/20 transition-colors">
-                                        <div className="flex items-center gap-3 min-w-0">
-                                            <span className="text-xs font-bold text-muted-foreground/50 w-4 shrink-0">#{i+1}</span>
-                                            <div className="min-w-0">
-                                                <h4 className="font-semibold text-sm text-foreground truncate">{p._id}</h4>
-                                                <p className="text-xs text-muted-foreground mt-0.5">{p.pack}{p.flavour !== "-" ? ` · ${p.flavour}` : ""}</p>
-                                            </div>
-                                        </div>
-                                        <div className="text-right shrink-0 ml-4">
-                                            <p className="font-bold text-sm text-foreground">₹{p.totalSales.toLocaleString('en-IN')}</p>
-                                            <p className="text-[10px] text-muted-foreground mt-0.5">{p.totalQty.toLocaleString()} units</p>
-                                        </div>
-                                    </div>
-                                ))}
+                        <div className="flex items-center justify-between gap-2">
+                            <CardTitle className="text-sm font-semibold text-foreground">Top Selling Products</CardTitle>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setShowProductSearch((prev) => {
+                                        if (prev) setProductSearch("");
+                                        return !prev;
+                                    });
+                                }}
+                                aria-label="Search Top Selling Products"
+                                title="Search products"
+                                className={clsx(
+                                    "p-1.5 rounded-lg transition-colors",
+                                    showProductSearch
+                                        ? "bg-primary/10 text-primary"
+                                        : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                                )}
+                            >
+                                <Search className="w-4 h-4" />
+                            </button>
+                        </div>
+                        {showProductSearch && (
+                            <div className="relative mt-2.5">
+                                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                                <input
+                                    type="text"
+                                    autoFocus
+                                    value={productSearch}
+                                    onChange={(e) => setProductSearch(e.target.value)}
+                                    placeholder="Search product, pack, or flavour..."
+                                    className="w-full text-xs font-medium pl-8 pr-8 py-2 rounded-xl border border-border bg-background text-foreground focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
+                                />
+                                {productSearch && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setProductSearch("")}
+                                        aria-label="Clear product search"
+                                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                                    >
+                                        <X className="w-3.5 h-3.5" />
+                                    </button>
+                                )}
                             </div>
                         )}
+                    </CardHeader>
+                    <CardContent className="p-0">
+                        {(() => {
+                            const query = productSearch.trim().toLowerCase();
+                            const allProducts = dashboardData.topProducts || [];
+                            const displayedProducts = query
+                                ? allProducts.filter((p: any) =>
+                                    (p.name || p._id || "").toLowerCase().includes(query) ||
+                                    (p.pack || "").toLowerCase().includes(query) ||
+                                    (p.flavour || "").toLowerCase().includes(query)
+                                  )
+                                : allProducts.slice(0, 5);
+
+                            if (allProducts.length === 0) {
+                                return (
+                                    <div className="text-center py-12 text-muted-foreground text-sm flex flex-col items-center gap-2">
+                                        <Package className="w-8 h-8 opacity-20" />
+                                        No product sales in this period.
+                                    </div>
+                                );
+                            }
+
+                            if (displayedProducts.length === 0) {
+                                return (
+                                    <div className="text-center py-12 text-muted-foreground text-sm flex flex-col items-center gap-2">
+                                        <Search className="w-7 h-7 opacity-20" />
+                                        No matching products found.
+                                    </div>
+                                );
+                            }
+
+                            return (
+                                <div className="divide-y divide-border/60">
+                                    {displayedProducts.map((p: any, i: number) => {
+                                        const casesCount = p.casesSold ?? 0;
+                                        const looseCount = p.looseBottles ?? 0;
+                                        const casesLabel = looseCount > 0
+                                            ? `${casesCount.toLocaleString('en-IN')} ${casesCount === 1 ? 'Case' : 'Cases'} + ${looseCount}B`
+                                            : `${casesCount.toLocaleString('en-IN')} ${casesCount === 1 ? 'Case' : 'Cases'}`;
+                                        return (
+                                            <div key={`${p._id}-${p.pack}-${p.flavour}-${i}`} className="px-5 py-3.5 flex items-center justify-between hover:bg-muted/20 transition-colors">
+                                                <div className="flex items-center gap-3 min-w-0">
+                                                    <span className="text-xs font-bold text-muted-foreground/50 w-5 shrink-0">#{p.rank ?? i + 1}</span>
+                                                    <div className="min-w-0">
+                                                        <h4 className="font-semibold text-sm text-foreground truncate">{p.name || p._id}</h4>
+                                                        <p className="text-xs text-muted-foreground mt-0.5 truncate">{p.pack}{p.flavour && p.flavour !== "-" ? ` · ${p.flavour}` : ""}</p>
+                                                    </div>
+                                                </div>
+                                                <div className="text-right shrink-0 ml-4">
+                                                    <p className="font-bold text-sm text-foreground">{casesLabel}</p>
+                                                    <p className="text-[11px] font-medium text-muted-foreground mt-0.5">₹{(p.totalSales ?? 0).toLocaleString('en-IN')}</p>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            );
+                        })()}
                     </CardContent>
                 </Card>
 
@@ -456,17 +532,25 @@ export function DashboardClient({ initialData, user, warehouses }: { initialData
                             <div className="divide-y divide-border/60">
                                 {dashboardData.topVehicles.map((v: any, i: number) => {
                                     const pct = dashboardData.topVehicles[0]?.totalSales > 0 ? Math.round((v.totalSales / dashboardData.topVehicles[0].totalSales) * 100) : 0;
+                                    const casesCount = v.casesSold ?? 0;
+                                    const looseCount = v.looseBottles ?? 0;
+                                    const casesLabel = looseCount > 0
+                                        ? `${casesCount.toLocaleString('en-IN')} ${casesCount === 1 ? 'Case' : 'Cases'} + ${looseCount}B`
+                                        : `${casesCount.toLocaleString('en-IN')} ${casesCount === 1 ? 'Case' : 'Cases'}`;
                                     return (
                                         <div key={`${v._id}-${i}`} className="px-5 py-3.5 hover:bg-muted/20 transition-colors">
-                                            <div className="flex items-center justify-between mb-1.5">
+                                            <div className="flex items-center justify-between mb-1.5 gap-3">
                                                 <div className="flex items-center gap-2.5 min-w-0">
                                                     <span className="text-xs font-bold text-muted-foreground/50 w-4 shrink-0">#{i+1}</span>
                                                     <div className="min-w-0">
-                                                        <h4 className="font-semibold text-sm text-foreground">{v.number}</h4>
-                                                        <p className="text-xs text-muted-foreground">{v.driver} · {v.tripCount} trips</p>
+                                                        <h4 className="font-semibold text-sm text-foreground truncate">{v.number}</h4>
+                                                        <p className="text-xs text-muted-foreground truncate">{v.driver} · {v.tripCount} {v.tripCount === 1 ? 'trip' : 'trips'}</p>
                                                     </div>
                                                 </div>
-                                                <p className="font-bold text-sm text-foreground shrink-0 ml-4">₹{v.totalSales.toLocaleString('en-IN')}</p>
+                                                <div className="text-right shrink-0 ml-2">
+                                                    <p className="font-bold text-sm text-foreground">₹{v.totalSales.toLocaleString('en-IN')}</p>
+                                                    <p className="text-[11px] font-medium text-muted-foreground mt-0.5">{casesLabel}</p>
+                                                </div>
                                             </div>
                                             <div className="w-full bg-muted rounded-full h-1 ml-7">
                                                 <div className="bg-primary/60 h-1 rounded-full transition-all" style={{ width: `${pct}%` }} />
@@ -481,8 +565,9 @@ export function DashboardClient({ initialData, user, warehouses }: { initialData
 
                 {/* Most Restocked */}
                 <Card className="border-border shadow-erp-card rounded-2xl overflow-hidden">
-                    <CardHeader className="border-b border-border/60 pb-3 pt-4 px-5">
+                    <CardHeader className="border-b border-border/60 pb-3 pt-4 px-5 flex flex-row items-center justify-between">
                         <CardTitle className="text-sm font-semibold text-foreground">Most Restocked Items</CardTitle>
+                        <span className="text-[11px] font-medium text-muted-foreground">Cases Restocked</span>
                     </CardHeader>
                     <CardContent className="p-0">
                         {dashboardData.mostRestocked.length === 0 ? (
@@ -491,18 +576,25 @@ export function DashboardClient({ initialData, user, warehouses }: { initialData
                             </div>
                         ) : (
                             <div className="divide-y divide-border/60">
-                                {dashboardData.mostRestocked.map((m: any, i: number) => (
-                                    <div key={`${m._id}-${i}`} className="px-5 py-3.5 flex items-center justify-between hover:bg-muted/20 transition-colors">
-                                        <div className="flex items-center gap-3 min-w-0">
-                                            <span className="text-xs font-bold text-muted-foreground/50 w-4 shrink-0">#{i+1}</span>
-                                            <div className="min-w-0">
-                                                <h4 className="font-semibold text-sm text-foreground truncate">{m.product?.name || "Unknown"}</h4>
-                                                <p className="text-xs text-muted-foreground">{m.product?.pack}{m.product?.flavour !== "-" ? ` · ${m.product?.flavour}` : ""}</p>
+                                {dashboardData.mostRestocked.map((m: any, i: number) => {
+                                    const casesCount = m.casesRestocked ?? 0;
+                                    const looseCount = m.looseBottles ?? 0;
+                                    const restockedLabel = looseCount > 0
+                                        ? `+${casesCount.toLocaleString('en-IN')} ${casesCount === 1 ? 'Case' : 'Cases'} + ${looseCount}B`
+                                        : `+${casesCount.toLocaleString('en-IN')} ${casesCount === 1 ? 'Case' : 'Cases'}`;
+                                    return (
+                                        <div key={`${m._id}-${i}`} className="px-5 py-3.5 flex items-center justify-between hover:bg-muted/20 transition-colors">
+                                            <div className="flex items-center gap-3 min-w-0">
+                                                <span className="text-xs font-bold text-muted-foreground/50 w-4 shrink-0">#{i+1}</span>
+                                                <div className="min-w-0">
+                                                    <h4 className="font-semibold text-sm text-foreground truncate">{m.product?.name || "Unknown"}</h4>
+                                                    <p className="text-xs text-muted-foreground">{m.product?.pack}{m.product?.flavour && m.product?.flavour !== "-" ? ` · ${m.product?.flavour}` : ""}</p>
+                                                </div>
                                             </div>
+                                            <span className="badge badge-green shrink-0 ml-4">{restockedLabel}</span>
                                         </div>
-                                        <span className="badge badge-green shrink-0 ml-4">+{m.qtyAdded.toLocaleString()}</span>
-                                    </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                         )}
                     </CardContent>
@@ -510,8 +602,9 @@ export function DashboardClient({ initialData, user, warehouses }: { initialData
 
                 {/* Most Returned */}
                 <Card className="border-border shadow-erp-card rounded-2xl overflow-hidden">
-                    <CardHeader className="border-b border-border/60 pb-3 pt-4 px-5">
+                    <CardHeader className="border-b border-border/60 pb-3 pt-4 px-5 flex flex-row items-center justify-between">
                         <CardTitle className="text-sm font-semibold text-foreground">Most Returned Items</CardTitle>
+                        <span className="text-[11px] font-medium text-muted-foreground">Cases Returned</span>
                     </CardHeader>
                     <CardContent className="p-0">
                         {dashboardData.mostReturned.length === 0 ? (
@@ -520,18 +613,25 @@ export function DashboardClient({ initialData, user, warehouses }: { initialData
                             </div>
                         ) : (
                             <div className="divide-y divide-border/60">
-                                {dashboardData.mostReturned.map((m: any, i: number) => (
-                                    <div key={`${m._id}-${i}`} className="px-5 py-3.5 flex items-center justify-between hover:bg-muted/20 transition-colors">
-                                        <div className="flex items-center gap-3 min-w-0">
-                                            <span className="text-xs font-bold text-muted-foreground/50 w-4 shrink-0">#{i+1}</span>
-                                            <div className="min-w-0">
-                                                <h4 className="font-semibold text-sm text-foreground truncate">{m.product?.name || "Unknown"}</h4>
-                                                <p className="text-xs text-muted-foreground">{m.product?.pack}{m.product?.flavour !== "-" ? ` · ${m.product?.flavour}` : ""}</p>
+                                {dashboardData.mostReturned.map((m: any, i: number) => {
+                                    const casesCount = m.casesReturned ?? 0;
+                                    const looseCount = m.looseBottles ?? 0;
+                                    const returnedLabel = looseCount > 0
+                                        ? `${casesCount.toLocaleString('en-IN')} ${casesCount === 1 ? 'Case' : 'Cases'} + ${looseCount}B`
+                                        : `${casesCount.toLocaleString('en-IN')} ${casesCount === 1 ? 'Case' : 'Cases'}`;
+                                    return (
+                                        <div key={`${m._id}-${i}`} className="px-5 py-3.5 flex items-center justify-between hover:bg-muted/20 transition-colors">
+                                            <div className="flex items-center gap-3 min-w-0">
+                                                <span className="text-xs font-bold text-muted-foreground/50 w-4 shrink-0">#{i+1}</span>
+                                                <div className="min-w-0">
+                                                    <h4 className="font-semibold text-sm text-foreground truncate">{m.product?.name || "Unknown"}</h4>
+                                                    <p className="text-xs text-muted-foreground">{m.product?.pack}{m.product?.flavour && m.product?.flavour !== "-" ? ` · ${m.product?.flavour}` : ""}</p>
+                                                </div>
                                             </div>
+                                            <span className="badge badge-rose shrink-0 ml-4">{returnedLabel}</span>
                                         </div>
-                                        <span className="badge badge-rose shrink-0 ml-4">{m.qtyReturned.toLocaleString()} back</span>
-                                    </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                         )}
                     </CardContent>

@@ -65,9 +65,13 @@ export default function ChangePasswordPage() {
         await signOut({ redirect: false });
         window.location.href = "/login?passwordUpdated=1";
       } else {
-        // Legacy/normal flow: refresh JWT/session and continue to dashboard
+        // Legacy/normal flow: refresh JWT/session and continue to permitted landing page
         await update();
-        window.location.href = "/dashboard";
+        const role = (session?.user as any)?.role;
+        window.location.href =
+          role === "SUPER_ADMIN" || role === "WAREHOUSE_ADMIN"
+            ? "/dashboard"
+            : "/stock";
       }
     } catch (err) {
       setError("An unexpected error occurred. Please try again.");

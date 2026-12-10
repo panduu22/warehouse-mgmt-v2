@@ -7,19 +7,40 @@ import Trip from "@/models/Trip";
 import Restock from "@/models/Restock";
 import Product from "@/models/Product";
 import VehiclePayment from "@/models/VehiclePayment";
+import User from "@/models/User";
 import mongoose from "mongoose";
 import { requireWarehouseAccess, guardWarehouseParam } from "@/lib/warehouseAccess";
+import { requireWarehouseAdmin } from "@/lib/roleCheck";
+import { getTopVehiclesBySales } from "@/lib/dashboardTopVehicles";
+import { getTopSellingProducts } from "@/lib/dashboardTopProducts";
+import { getMostReturnedItems } from "@/lib/dashboardMostReturned";
+import { getMostRestockedItems } from "@/lib/dashboardMostRestocked";
 
 export async function GET(req: NextRequest) {
     try {
         const session = await getServerSession(authOptions);
         if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+        const adminDenied = requireWarehouseAdmin(session);
+        if (adminDenied) return adminDenied;
+
         // ── RBAC ──────────────────────────────────────────────────────────────
         const { denied, isSuperAdmin, assignedWarehouseIds } = await requireWarehouseAccess(session);
         if (denied) return denied;
 
         await dbConnect();
+
+        // Defense-in-depth: confirm live DB role is SUPER_ADMIN or WAREHOUSE_ADMIN
+        const callerEmail = (session.user as any)?.email?.trim().toLowerCase();
+        const callerUser = callerEmail
+            ? await User.findOne({ email: callerEmail }).select("role isActive").lean() as any
+            : null;
+        if (!callerUser || callerUser.isActive === false || (callerUser.role !== "SUPER_ADMIN" && callerUser.role !== "WAREHOUSE_ADMIN")) {
+            return NextResponse.json(
+                { error: "Forbidden: Dashboard access is restricted to administrators." },
+                { status: 403 }
+            );
+        }
         const url = new URL(req.url);
         
         const warehouseIdStr = url.searchParams.get("warehouseId");
@@ -110,63 +131,17 @@ export async function GET(req: NextRequest) {
             Trip.countDocuments({ ...warehouseFilter, status: "LOADED" }),
             Trip.countDocuments({ ...warehouseFilter, status: "RETURNED" }),
 
-            // Top Products (By Sales Value in primary period)
-            Bill.aggregate([
-                { $match: { ...warehouseFilter, generatedAt: primaryDateFilter } },
-                { $unwind: "$items" },
-                { $group: { 
-                    _id: "$items.name", 
-                    pack: { $first: "$items.pack" }, 
-                    flavour: { $first: "$items.flavour" }, 
-                    totalSales: { $sum: "$items.total" }, 
-                    totalQty: { $sum: "$items.normalQty" } 
-                } },
-                { $sort: { totalSales: -1 } },
-                { $limit: 5 }
-            ]),
+            // Top Products (ranked by Cases Sold descending in primary period)
+            getTopSellingProducts({ ...warehouseFilter, generatedAt: primaryDateFilter }),
 
             // Top Vehicles (By Sales Value generated in primary period)
-            Bill.aggregate([
-                { $match: { ...warehouseFilter, generatedAt: primaryDateFilter } },
-                { $lookup: { from: "trips", localField: "tripId", foreignField: "_id", as: "trip" } },
-                { $unwind: "$trip" },
-                { $lookup: { from: "vehicles", localField: "trip.vehicleId", foreignField: "_id", as: "vehicle" } },
-                { $unwind: "$vehicle" },
-                { $group: { 
-                    _id: "$vehicle._id", 
-                    number: { $first: "$vehicle.number" }, 
-                    driver: { $first: "$vehicle.driverName" }, 
-                    totalSales: { $sum: "$totalAmount" },
-                    tripCount: { $addToSet: "$trip._id" }
-                } },
-                { $project: { _id: 1, number: 1, driver: 1, totalSales: 1, tripCount: { $size: "$tripCount" } } },
-                { $sort: { totalSales: -1 } },
-                { $limit: 5 }
-            ]),
+            getTopVehiclesBySales({ ...warehouseFilter, generatedAt: primaryDateFilter }, 5),
 
             // Most Restocked
-            Restock.aggregate([
-                { $match: { ...warehouseFilter, createdAt: primaryDateFilter } },
-                { $unwind: "$items" },
-                { $group: {
-                    _id: "$items.productId",
-                    qtyAdded: { $sum: "$items.qtyAdded" }
-                }},
-                { $sort: { qtyAdded: -1 } },
-                { $limit: 5 }
-            ]),
+            getMostRestockedItems(warehouseFilter, primaryDateFilter, 5),
 
             // Most Returned Products
-            Trip.aggregate([
-                { $match: { ...warehouseFilter, createdAt: primaryDateFilter, status: "VERIFIED" } },
-                { $unwind: "$returnedItems" },
-                { $group: {
-                    _id: "$returnedItems.productId",
-                    qtyReturned: { $sum: "$returnedItems.qtyReturned" }
-                }},
-                { $sort: { qtyReturned: -1 } },
-                { $limit: 5 }
-            ]),
+            getMostReturnedItems(warehouseFilter, primaryDateFilter, 5),
 
             // Fetch products for stock value and low stock
             Product.find(warehouseFilter).lean(),
@@ -238,15 +213,9 @@ export async function GET(req: NextRequest) {
         lowStockItems.sort((a, b) => a.quantity - b.quantity).slice(0, 5);
 
         // Enhance Most Restocked and Most Returned with Product Names
-        const enhancedMostRestocked = mostRestockedAgg.map(r => ({
-            ...r,
-            product: productMap.get(r._id.toString()) || { name: 'Unknown Product', pack: '', flavour: '' }
-        }));
+        const enhancedMostRestocked = mostRestockedAgg;
 
-        const enhancedMostReturned = mostReturnedAgg.map(r => ({
-            ...r,
-            product: productMap.get(r._id.toString()) || { name: 'Unknown Product', pack: '', flavour: '' }
-        }));
+        const enhancedMostReturned = mostReturnedAgg;
 
         // Combine Recent Activity
         const combinedActivity = [

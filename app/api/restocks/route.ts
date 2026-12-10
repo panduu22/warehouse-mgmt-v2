@@ -163,136 +163,136 @@ export async function POST(req: NextRequest) {
     }
 
     // ── Increment stock ────────────────────────────────────────────────────
-    const updatedProductIds: mongoose.Types.ObjectId[] = [];
-    try {
-        for (const item of enrichedItems) {
-            await Product.findOneAndUpdate(
-                { _id: item.productId, warehouseId: warehouseOid },
-                { $inc: { quantity: item.qtyAdded } }
-            );
-            updatedProductIds.push(item.productId);
-        }
-    } catch (e) {
-        console.error("Restock: stock increment failed, performing rollback", e);
-        for (const pid of updatedProductIds) {
-            const item = enrichedItems.find((i) => i.productId.equals(pid));
-            if (item) {
-                await Product.findOneAndUpdate(
-                    { _id: pid, warehouseId: warehouseOid },
-                    { $inc: { quantity: -item.qtyAdded } }
-                ).catch((err) => console.error("Rollback failed for", pid, err));
+            const updatedProductIds: mongoose.Types.ObjectId[] = [];
+            try {
+                for (const item of enrichedItems) {
+                    await Product.findOneAndUpdate(
+                        { _id: item.productId, warehouseId: warehouseOid },
+                        { $inc: { quantity: item.qtyAdded } }
+                    );
+                    updatedProductIds.push(item.productId);
+                }
+            } catch (e) {
+                console.error("Restock: stock increment failed, performing rollback", e);
+                for (const pid of updatedProductIds) {
+                    const item = enrichedItems.find((i) => i.productId.equals(pid));
+                    if (item) {
+                        await Product.findOneAndUpdate(
+                            { _id: pid, warehouseId: warehouseOid },
+                            { $inc: { quantity: -item.qtyAdded } }
+                        ).catch((err) => console.error("Rollback failed for", pid, err));
+                    }
+                }
+                return NextResponse.json({ error: "Stock update failed" }, { status: 500 });
             }
+
+            // ── Generate collision-safe restock ID ────────────────────────────────
+            const now = new Date();
+            const dateStr = now
+                .toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })
+                .replace(/-/g, "");
+            const prefix = `RST-${dateStr}-`;
+            const todayStart = new Date(`${dateStr.slice(0, 4)}-${dateStr.slice(4, 6)}-${dateStr.slice(6, 8)}T00:00:00+05:30`);
+
+            let count = 0;
+            try {
+                count = await RestockHistory.countDocuments({ warehouseId: warehouseOid, createdAt: { $gte: todayStart } });
+            } catch (e) {
+                console.error("Restock: countDocuments failed", e);
+            }
+
+            const seq = String(count + 1).padStart(4, "0");
+            const tiebreaker = Date.now().toString(36).slice(-4).toUpperCase();
+            const restockId = `${prefix}${seq}-${tiebreaker}`;
+            const transactionId = restockId;
+
+            const restockDate = isoDateIST(now);
+            const restockTime = formatIST(now, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true });
+
+            // ── Save restock records (legacy + new RestockHistory) ──────────────────
+            let restock: any;
+            let historyRecord: any;
+            try {
+                restock = await Restock.create({
+                    restockId,
+                    warehouseId: warehouseOid,
+                    userId: userOid,
+                    userName,
+                    warehouseName,
+                    items: enrichedItems,
+                    status: "CONFIRMED",
+                });
+
+                historyRecord = await RestockHistory.create({
+                    transactionId,
+                    warehouseId: warehouseOid,
+                    warehouseName,
+                    createdBy: {
+                        userId: userOid,
+                        userName,
+                        userEmail: user.email || "",
+                    },
+                    restockDate,
+                    restockTime,
+                    products: historyProducts,
+                    totalProducts: historyProducts.length,
+                    totalCases,
+                    totalBottles,
+                    grandTotal,
+                });
+            } catch (e: any) {
+                console.error("Restock: record creation failed, rolling back stock", e?.message);
+                for (const item of enrichedItems) {
+                    await Product.findOneAndUpdate(
+                        { _id: item.productId, warehouseId: warehouseOid },
+                        { $inc: { quantity: -item.qtyAdded } }
+                    ).catch((err) => console.error("Rollback failed for", item.productId, err));
+                }
+                return NextResponse.json({ error: `Failed to save restock record: ${e?.message}` }, { status: 500 });
+            }
+
+            // ── Log activity (non-fatal) ───────────────────────────────────────────
+            await logActivity({
+                userId: userOid.toString(),
+                warehouseId,
+                action: "RESTOCK",
+                details: `Restocked ${historyProducts.length} product(s) (${totalCases} cases, ${totalBottles} bottles). Transaction ID: ${transactionId}`,
+                targetId: historyRecord._id.toString(),
+                targetModel: "Product",
+            });
+
+            return NextResponse.json({
+                ...restock.toObject(),
+                transactionId,
+                historyId: historyRecord._id,
+                totalCases,
+                totalBottles,
+                grandTotal,
+            }, { status: 201 });
         }
-        return NextResponse.json({ error: "Stock update failed" }, { status: 500 });
-    }
-
-    // ── Generate collision-safe restock ID ────────────────────────────────
-    const now = new Date();
-    const dateStr = now
-        .toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })
-        .replace(/-/g, "");
-    const prefix = `RST-${dateStr}-`;
-    const todayStart = new Date(`${dateStr.slice(0, 4)}-${dateStr.slice(4, 6)}-${dateStr.slice(6, 8)}T00:00:00+05:30`);
-
-    let count = 0;
-    try {
-        count = await RestockHistory.countDocuments({ warehouseId: warehouseOid, createdAt: { $gte: todayStart } });
-    } catch (e) {
-        console.error("Restock: countDocuments failed", e);
-    }
-
-    const seq = String(count + 1).padStart(4, "0");
-    const tiebreaker = Date.now().toString(36).slice(-4).toUpperCase();
-    const restockId = `${prefix}${seq}-${tiebreaker}`;
-    const transactionId = restockId;
-
-    const restockDate = isoDateIST(now);
-    const restockTime = formatIST(now, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true });
-
-    // ── Save restock records (legacy + new RestockHistory) ──────────────────
-    let restock: any;
-    let historyRecord: any;
-    try {
-        restock = await Restock.create({
-            restockId,
-            warehouseId: warehouseOid,
-            userId: userOid,
-            userName,
-            warehouseName,
-            items: enrichedItems,
-            status: "CONFIRMED",
-        });
-
-        historyRecord = await RestockHistory.create({
-            transactionId,
-            warehouseId: warehouseOid,
-            warehouseName,
-            createdBy: {
-                userId: userOid,
-                userName,
-                userEmail: user.email || "",
-            },
-            restockDate,
-            restockTime,
-            products: historyProducts,
-            totalProducts: historyProducts.length,
-            totalCases,
-            totalBottles,
-            grandTotal,
-        });
-    } catch (e: any) {
-        console.error("Restock: record creation failed, rolling back stock", e?.message);
-        for (const item of enrichedItems) {
-            await Product.findOneAndUpdate(
-                { _id: item.productId, warehouseId: warehouseOid },
-                { $inc: { quantity: -item.qtyAdded } }
-            ).catch((err) => console.error("Rollback failed for", item.productId, err));
-        }
-        return NextResponse.json({ error: `Failed to save restock record: ${e?.message}` }, { status: 500 });
-    }
-
-    // ── Log activity (non-fatal) ───────────────────────────────────────────
-    await logActivity({
-        userId: userOid.toString(),
-        warehouseId,
-        action: "RESTOCK",
-        details: `Restocked ${historyProducts.length} product(s) (${totalCases} cases, ${totalBottles} bottles). Transaction ID: ${transactionId}`,
-        targetId: historyRecord._id.toString(),
-        targetModel: "Product",
-    });
-
-    return NextResponse.json({
-        ...restock.toObject(),
-        transactionId,
-        historyId: historyRecord._id,
-        totalCases,
-        totalBottles,
-        grandTotal,
-    }, { status: 201 });
-}
 
 export async function GET() {
-    try {
-        const session = await getServerSession(authOptions);
-        if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+            try {
+                const session = await getServerSession(authOptions);
+                if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-        // ── RBAC ──────────────────────────────────────────────────────────────
-        const { denied, isSuperAdmin, assignedWarehouseIds } = await requireWarehouseAccess(session);
-        if (denied) return denied;
+                // ── RBAC ──────────────────────────────────────────────────────────────
+                const { denied, isSuperAdmin, assignedWarehouseIds } = await requireWarehouseAccess(session);
+                if (denied) return denied;
 
-        const [, cookieStore] = await Promise.all([dbConnect(), cookies()]);
+                const [, cookieStore] = await Promise.all([dbConnect(), cookies()]);
 
-        const warehouseId = await resolveWarehouseId(
-            cookieStore.get("activeWarehouseId")?.value,
-            isSuperAdmin,
-            assignedWarehouseIds
-        );
+                const warehouseId = await resolveWarehouseId(
+                    cookieStore.get("activeWarehouseId")?.value,
+                    isSuperAdmin,
+                    assignedWarehouseIds
+                );
 
-        const filter = warehouseId ? { warehouseId } : {};
-        const restocks = await Restock.find(filter).sort({ createdAt: -1 }).lean();
+                const filter = warehouseId ? { warehouseId } : {};
+                const restocks = await Restock.find(filter).sort({ createdAt: -1 }).lean();
 
-        return NextResponse.json(restocks);
-    } catch (error) {
-        return NextResponse.json({ error: "Failed to fetch restocks" }, { status: 500 });
-    }
-}
+                return NextResponse.json(restocks);
+            } catch (error) {
+                return NextResponse.json({ error: "Failed to fetch restocks" }, { status: 500 });
+            }
+        }

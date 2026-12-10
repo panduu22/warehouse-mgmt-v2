@@ -65,8 +65,13 @@ function LoginForm() {
         const sessionData = sessionRes.ok ? await sessionRes.json() : null;
         if (sessionData?.user?.mustChangePassword) {
           window.location.href = "/change-password";
-        } else {
+        } else if (
+          sessionData?.user?.role === "SUPER_ADMIN" ||
+          sessionData?.user?.role === "WAREHOUSE_ADMIN"
+        ) {
           window.location.href = "/dashboard";
+        } else {
+          window.location.href = "/stock";
         }
       }
     } catch (err) {

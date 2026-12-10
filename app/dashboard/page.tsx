@@ -11,6 +11,10 @@ import Vehicle from "@/models/Vehicle"; // Ensure populated
 import { cookies } from "next/headers";
 import mongoose from "mongoose";
 import { DashboardClient } from "./DashboardClient";
+import { getTopVehiclesBySales } from "@/lib/dashboardTopVehicles";
+import { getTopSellingProducts } from "@/lib/dashboardTopProducts";
+import { getMostReturnedItems } from "@/lib/dashboardMostReturned";
+import { getMostRestockedItems } from "@/lib/dashboardMostRestocked";
 
 async function getData(warehouseIdStr?: string) {
     await dbConnect();
@@ -104,63 +108,17 @@ async function getData(warehouseIdStr?: string) {
         Trip.countDocuments({ ...filter, status: "LOADED" }),
         Trip.countDocuments({ ...filter, status: "RETURNED" }),
 
-        // Top Products
-        Bill.aggregate([
-            { $match: { ...filter, generatedAt: { $gte: todayStart, $lte: todayEnd } } },
-            { $unwind: "$items" },
-            { $group: { 
-                _id: "$items.name", 
-                pack: { $first: "$items.pack" }, 
-                flavour: { $first: "$items.flavour" }, 
-                totalSales: { $sum: "$items.total" }, 
-                totalQty: { $sum: "$items.normalQty" } 
-            } },
-            { $sort: { totalSales: -1 } },
-            { $limit: 5 }
-        ]),
+        // Top Products (ranked by Cases Sold descending)
+        getTopSellingProducts({ ...filter, generatedAt: { $gte: todayStart, $lte: todayEnd } }),
 
         // Top Vehicles
-        Bill.aggregate([
-            { $match: { ...filter, generatedAt: { $gte: todayStart, $lte: todayEnd } } },
-            { $lookup: { from: "trips", localField: "tripId", foreignField: "_id", as: "trip" } },
-            { $unwind: "$trip" },
-            { $lookup: { from: "vehicles", localField: "trip.vehicleId", foreignField: "_id", as: "vehicle" } },
-            { $unwind: "$vehicle" },
-            { $group: { 
-                _id: "$vehicle._id", 
-                number: { $first: "$vehicle.number" }, 
-                driver: { $first: "$vehicle.driverName" }, 
-                totalSales: { $sum: "$totalAmount" },
-                tripCount: { $addToSet: "$trip._id" }
-            } },
-            { $project: { _id: 1, number: 1, driver: 1, totalSales: 1, tripCount: { $size: "$tripCount" } } },
-            { $sort: { totalSales: -1 } },
-            { $limit: 5 }
-        ]),
+        getTopVehiclesBySales({ ...filter, generatedAt: { $gte: todayStart, $lte: todayEnd } }, 5),
 
         // Most Restocked
-        Restock.aggregate([
-            { $match: { ...filter, createdAt: { $gte: todayStart, $lte: todayEnd } } },
-            { $unwind: "$items" },
-            { $group: {
-                _id: "$items.productId",
-                qtyAdded: { $sum: "$items.qtyAdded" }
-            }},
-            { $sort: { qtyAdded: -1 } },
-            { $limit: 5 }
-        ]),
+        getMostRestockedItems(filter, { $gte: todayStart, $lte: todayEnd }, 5),
 
         // Most Returned
-        Trip.aggregate([
-            { $match: { ...filter, createdAt: { $gte: todayStart, $lte: todayEnd }, status: "VERIFIED" } },
-            { $unwind: "$returnedItems" },
-            { $group: {
-                _id: "$returnedItems.productId",
-                qtyReturned: { $sum: "$returnedItems.qtyReturned" }
-            }},
-            { $sort: { qtyReturned: -1 } },
-            { $limit: 5 }
-        ]),
+        getMostReturnedItems(filter, { $gte: todayStart, $lte: todayEnd }, 5),
 
         // Recent Activity
         Trip.find({ ...filter, updatedAt: { $gte: todayStart, $lte: todayEnd } }).sort({ updatedAt: -1 }).limit(10).populate("vehicleId").lean(),
@@ -180,15 +138,9 @@ async function getData(warehouseIdStr?: string) {
     };
 
     // Enhance Most Restocked and Most Returned
-    const enhancedMostRestocked = mostRestockedAgg.map(r => ({
-        ...r,
-        product: productMap.get(r._id.toString()) || { name: 'Unknown Product', pack: '', flavour: '' }
-    }));
+    const enhancedMostRestocked = mostRestockedAgg;
 
-    const enhancedMostReturned = mostReturnedAgg.map(r => ({
-        ...r,
-        product: productMap.get(r._id.toString()) || { name: 'Unknown Product', pack: '', flavour: '' }
-    }));
+    const enhancedMostReturned = mostReturnedAgg;
 
     // Prepare Activity Timeline
     const combinedActivity = [
@@ -246,11 +198,15 @@ export default async function DashboardPage() {
         redirect("/api/auth/signin");
     }
 
+    const user = session.user as any;
+    if (user.role !== "SUPER_ADMIN" && user.role !== "WAREHOUSE_ADMIN") {
+        redirect("/stock");
+    }
+
     const cookieStore = await cookies();
     const cookieWarehouseId = cookieStore.get("activeWarehouseId")?.value;
 
     const initialData = await getData(cookieWarehouseId);
-    const user = session.user as any;
 
     let warehouses: any[] = [];
     if (user.role === "ADMIN") {

@@ -55,7 +55,7 @@ export default withAuth(
       }
 
       if (resp.ok) {
-        const data: { expired: boolean; authorized?: boolean; correctWarehouseId?: string; mustChangePassword?: boolean } = await resp.json();
+        const data: { expired: boolean; authorized?: boolean; correctWarehouseId?: string; mustChangePassword?: boolean; role?: string } = await resp.json();
         if (data.authorized === false) {
           return new NextResponse("You do not have access to this warehouse.", { status: 403 });
         }
@@ -71,6 +71,22 @@ export default withAuth(
               redirectRes.cookies.set("activeWarehouseId", data.correctWarehouseId, { path: "/" });
             }
             return redirectRes;
+          }
+        }
+
+        if (data.role && data.role !== "SUPER_ADMIN" && data.role !== "WAREHOUSE_ADMIN") {
+          if (req.nextUrl.pathname === "/dashboard" || req.nextUrl.pathname.startsWith("/dashboard/")) {
+            const redirectRes = NextResponse.redirect(new URL("/stock", req.url));
+            if (data.correctWarehouseId) {
+              redirectRes.cookies.set("activeWarehouseId", data.correctWarehouseId, { path: "/" });
+            }
+            return redirectRes;
+          }
+          if (req.nextUrl.pathname.startsWith("/api/dashboard")) {
+            return NextResponse.json(
+              { error: "Forbidden: Dashboard access is restricted to administrators." },
+              { status: 403 }
+            );
           }
         }
 

@@ -20,9 +20,10 @@ export default async function HomePage() {
     console.error("Session decryption failed:", err);
   }
 
-    // If user is logged in, redirect to dashboard for all roles
+    // If user is logged in, redirect admins to dashboard and staff to stock management
     if (session?.user) {
-        redirect('/dashboard');
+        const role = (session.user as any).role;
+        redirect(role === "SUPER_ADMIN" || role === "WAREHOUSE_ADMIN" ? "/dashboard" : "/stock");
     }
 
   // If unauthenticated, show the Splash Screen (which links to /login)

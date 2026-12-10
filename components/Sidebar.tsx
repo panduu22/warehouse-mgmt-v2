@@ -118,7 +118,10 @@ export function Sidebar({ isCollapsed, setIsCollapsed, isMobile }: { isCollapsed
             {/* Navigation */}
             <nav className={clsx("flex-1 overflow-y-auto custom-scrollbar py-3", isCollapsed ? "px-1.5" : "px-3")}>
                 {sections.map((section, si) => {
-                    const sectionItems = navItems.filter(i => i.section === section.key);
+                    const canViewDashboard = userRole === "SUPER_ADMIN" || userRole === "WAREHOUSE_ADMIN";
+                    const sectionItems = navItems.filter(
+                        i => i.section === section.key && (i.href !== "/dashboard" || canViewDashboard)
+                    );
                     return (
                         <div key={section.key} className={clsx(si > 0 && "mt-5 pt-5 border-t border-sidebar-border/60")}>
                             {!isCollapsed && (

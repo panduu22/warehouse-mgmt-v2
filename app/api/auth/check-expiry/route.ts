@@ -43,6 +43,7 @@ export async function POST(req: Request) {
             return NextResponse.json({ 
                 expired: false, 
                 authorized: true,
+                role: user.role,
                 mustChangePassword: user.mustChangePassword === true
             });
         }
@@ -115,6 +116,7 @@ export async function POST(req: Request) {
             return NextResponse.json({
                 expired: hadExpired,
                 authorized: true,
+                role: user.role,
                 correctWarehouseId: primaryWarehouseId,
                 mustChangePassword: user.mustChangePassword === true,
             });
@@ -123,6 +125,7 @@ export async function POST(req: Request) {
         return NextResponse.json({ 
             expired: hadExpired, 
             authorized: true,
+            role: user.role,
             mustChangePassword: user.mustChangePassword === true,
         });
     } catch (e) {

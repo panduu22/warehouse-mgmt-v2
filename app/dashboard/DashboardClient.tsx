@@ -3,9 +3,9 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { motion } from "framer-motion";
 import { 
-    IndianRupee, Package, Truck, ArrowRight, Activity, TrendingUp, AlertCircle, FileText, 
-    Download, CheckCircle2, Search, Filter, RefreshCw, X, Receipt, Building, ChevronDown, 
-    ClipboardCheck, FileSpreadsheet, AlertTriangle, CalendarDays, Lock, Unlock, Clock, TrendingDown, Plus
+    IndianRupee, Package, Truck, Activity, TrendingUp, FileText, 
+    Download, Search, Filter, RefreshCw, X, Receipt, Building, ChevronDown, 
+    ClipboardCheck, FileSpreadsheet, CalendarDays, Lock, Unlock, Clock, TrendingDown
 } from "lucide-react";
 import Link from "next/link";
 import clsx from "clsx";
@@ -385,25 +385,6 @@ export function DashboardClient({ initialData, user, warehouses }: { initialData
                         subtitle="Balance payments received"
                     />
                 </motion.div>
-                
-                <motion.div variants={itemVariants}>
-                    <Link href="/stock" className="block h-full">
-                        <Card className="h-full rounded-2xl shadow-erp-card hover:shadow-erp-hover border-rose-200 dark:border-rose-900/50 flex flex-col justify-between transition-all cursor-pointer bg-rose-50/30 dark:bg-rose-950/20">
-                            <CardHeader className="pb-2">
-                                <div className="flex items-center gap-2 mb-2">
-                                    <AlertTriangle className="w-5 h-5 text-rose-500" />
-                                    <CardTitle className="text-sm font-medium text-rose-700 dark:text-rose-400">Attention Needed</CardTitle>
-                                </div>
-                                <div className="text-2xl font-bold text-rose-900 dark:text-rose-100">{dashboardData.lowStockItems.length} SKUs Low</div>
-                            </CardHeader>
-                            <CardContent>
-                                <p className="text-sm font-bold text-rose-600 dark:text-rose-500 flex items-center gap-1">
-                                    Check Inventory <ArrowRight className="w-4 h-4" />
-                                </p>
-                            </CardContent>
-                        </Card>
-                    </Link>
-                </motion.div>
             </motion.div>
 
             {/* Performance Analytics Grid */}
@@ -562,88 +543,12 @@ export function DashboardClient({ initialData, user, warehouses }: { initialData
                         )}
                     </CardContent>
                 </Card>
-
-                {/* Most Restocked */}
-                <Card className="border-border shadow-erp-card rounded-2xl overflow-hidden">
-                    <CardHeader className="border-b border-border/60 pb-3 pt-4 px-5 flex flex-row items-center justify-between">
-                        <CardTitle className="text-sm font-semibold text-foreground">Most Restocked Items</CardTitle>
-                        <span className="text-[11px] font-medium text-muted-foreground">Cases Restocked</span>
-                    </CardHeader>
-                    <CardContent className="p-0">
-                        {dashboardData.mostRestocked.length === 0 ? (
-                            <div className="text-center py-12 text-muted-foreground text-sm flex flex-col items-center gap-2">
-                                <Package className="w-8 h-8 opacity-20" />No stock actions recorded.
-                            </div>
-                        ) : (
-                            <div className="divide-y divide-border/60">
-                                {dashboardData.mostRestocked.map((m: any, i: number) => {
-                                    const casesCount = m.casesRestocked ?? 0;
-                                    const looseCount = m.looseBottles ?? 0;
-                                    const restockedLabel = looseCount > 0
-                                        ? `+${casesCount.toLocaleString('en-IN')} ${casesCount === 1 ? 'Case' : 'Cases'} + ${looseCount}B`
-                                        : `+${casesCount.toLocaleString('en-IN')} ${casesCount === 1 ? 'Case' : 'Cases'}`;
-                                    return (
-                                        <div key={`${m._id}-${i}`} className="px-5 py-3.5 flex items-center justify-between hover:bg-muted/20 transition-colors">
-                                            <div className="flex items-center gap-3 min-w-0">
-                                                <span className="text-xs font-bold text-muted-foreground/50 w-4 shrink-0">#{i+1}</span>
-                                                <div className="min-w-0">
-                                                    <h4 className="font-semibold text-sm text-foreground truncate">{m.product?.name || "Unknown"}</h4>
-                                                    <p className="text-xs text-muted-foreground">{m.product?.pack}{m.product?.flavour && m.product?.flavour !== "-" ? ` · ${m.product?.flavour}` : ""}</p>
-                                                </div>
-                                            </div>
-                                            <span className="badge badge-green shrink-0 ml-4">{restockedLabel}</span>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        )}
-                    </CardContent>
-                </Card>
-
-                {/* Most Returned */}
-                <Card className="border-border shadow-erp-card rounded-2xl overflow-hidden">
-                    <CardHeader className="border-b border-border/60 pb-3 pt-4 px-5 flex flex-row items-center justify-between">
-                        <CardTitle className="text-sm font-semibold text-foreground">Most Returned Items</CardTitle>
-                        <span className="text-[11px] font-medium text-muted-foreground">Cases Returned</span>
-                    </CardHeader>
-                    <CardContent className="p-0">
-                        {dashboardData.mostReturned.length === 0 ? (
-                            <div className="text-center py-12 text-muted-foreground text-sm flex flex-col items-center gap-2">
-                                <CheckCircle2 className="w-8 h-8 text-emerald-500/30" />All clear — no significant returns.
-                            </div>
-                        ) : (
-                            <div className="divide-y divide-border/60">
-                                {dashboardData.mostReturned.map((m: any, i: number) => {
-                                    const casesCount = m.casesReturned ?? 0;
-                                    const looseCount = m.looseBottles ?? 0;
-                                    const returnedLabel = looseCount > 0
-                                        ? `${casesCount.toLocaleString('en-IN')} ${casesCount === 1 ? 'Case' : 'Cases'} + ${looseCount}B`
-                                        : `${casesCount.toLocaleString('en-IN')} ${casesCount === 1 ? 'Case' : 'Cases'}`;
-                                    return (
-                                        <div key={`${m._id}-${i}`} className="px-5 py-3.5 flex items-center justify-between hover:bg-muted/20 transition-colors">
-                                            <div className="flex items-center gap-3 min-w-0">
-                                                <span className="text-xs font-bold text-muted-foreground/50 w-4 shrink-0">#{i+1}</span>
-                                                <div className="min-w-0">
-                                                    <h4 className="font-semibold text-sm text-foreground truncate">{m.product?.name || "Unknown"}</h4>
-                                                    <p className="text-xs text-muted-foreground">{m.product?.pack}{m.product?.flavour && m.product?.flavour !== "-" ? ` · ${m.product?.flavour}` : ""}</p>
-                                                </div>
-                                            </div>
-                                            <span className="badge badge-rose shrink-0 ml-4">{returnedLabel}</span>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        )}
-                    </CardContent>
-                </Card>
             </div>
 
             {/* Main Content Area */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-                
-                {/* Recent Activity Timeline (2 cols) */}
-                <div className="lg:col-span-2">
-                    <Card className="border-border shadow-erp-card h-full max-h-[520px] flex flex-col rounded-2xl overflow-hidden">
+            <div>
+                {/* Recent Activity Timeline */}
+                <Card className="border-border shadow-erp-card h-full max-h-[520px] flex flex-col rounded-2xl overflow-hidden">
                         <CardHeader className="flex flex-row justify-between items-center pb-3 pt-4 px-5 border-b border-border/60">
                             <CardTitle className="text-sm font-semibold text-foreground">Recent Activity</CardTitle>
                             <span className="text-xs font-medium bg-muted px-2.5 py-1 rounded-full text-muted-foreground">All Events</span>
@@ -699,45 +604,6 @@ export function DashboardClient({ initialData, user, warehouses }: { initialData
                             )}
                         </CardContent>
                     </Card>
-                </div>
-
-                {/* Low Stock Widget (1 col) */}
-                <div className="lg:col-span-1">
-                    <Card className="border-border shadow-erp-card h-full max-h-[520px] flex flex-col rounded-2xl overflow-hidden">
-                        <CardHeader className="flex flex-row justify-between items-center pb-3 pt-4 px-5 border-b border-border/60">
-                            <CardTitle className="text-sm font-semibold text-foreground flex items-center gap-2">
-                                <AlertCircle className="w-4 h-4 text-rose-500" />
-                                Low Stock
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent className="flex-1 overflow-y-auto p-0 custom-scrollbar">
-                            {dashboardData.lowStockItems.length === 0 ? (
-                                <div className="text-center py-12 text-muted-foreground flex flex-col items-center">
-                                    <CheckCircle2 className="w-8 h-8 text-emerald-500/50 mb-3" />
-                                    All products are well stocked.
-                                </div>
-                            ) : (
-                                <div className="divide-y divide-border/60">
-                                    {dashboardData.lowStockItems.map((item: any) => (
-                                        <div key={item._id} className="px-5 py-3.5 hover:bg-muted/20 transition-colors">
-                                            <div className="flex justify-between items-start gap-2">
-                                                <div className="min-w-0">
-                                                    <h4 className="font-semibold text-foreground text-sm leading-tight truncate">{item.name}</h4>
-                                                    <p className="text-xs text-muted-foreground mt-0.5">{item.pack}{item.flavour !== "-" ? ` · ${item.flavour}` : ""}</p>
-                                                </div>
-                                                <span className="badge badge-rose shrink-0">{item.quantity} left</span>
-                                            </div>
-                                            <Link href="/stock/add" className="mt-2.5 w-full flex items-center justify-center gap-1.5 py-1.5 text-xs font-semibold text-primary bg-primary/8 hover:bg-primary/15 rounded-lg transition-colors">
-                                                <Plus className="w-3.5 h-3.5" /> Restock Now
-                                            </Link>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </CardContent>
-                    </Card>
-                </div>
-
             </div>
         </div>
     );

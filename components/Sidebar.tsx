@@ -23,6 +23,15 @@ export const navItems = [
     { name: "Invoices", href: "/bills", icon: Receipt, section: "operations" },
 ];
 
+const staffNavItems = [
+    { name: "Load Vehicle", href: "/trips/new", icon: ClipboardCheck, section: "main" },
+    { name: "Vehicles", href: "/vehicles", icon: Truck, section: "main" },
+    { name: "Daily Accounts", href: "/daily-accounts", icon: BarChart3, section: "main" },
+    { name: "Stock Management", href: "/stock", icon: Package, section: "operations" },
+    { name: "Trips & Verify", href: "/trips", icon: ClipboardCheck, section: "operations" },
+    { name: "Invoices", href: "/bills", icon: Receipt, section: "operations" },
+];
+
 const sections = [
     { key: "main", label: "Overview" },
     { key: "operations", label: "Operations" },
@@ -119,7 +128,8 @@ export function Sidebar({ isCollapsed, setIsCollapsed, isMobile }: { isCollapsed
             <nav className={clsx("flex-1 overflow-y-auto custom-scrollbar py-3", isCollapsed ? "px-1.5" : "px-3")}>
                 {sections.map((section, si) => {
                     const canViewDashboard = userRole === "SUPER_ADMIN" || userRole === "WAREHOUSE_ADMIN";
-                    const sectionItems = navItems.filter(
+                    const activeNavItems = userRole === "STAFF" ? staffNavItems : navItems;
+                    const sectionItems = activeNavItems.filter(
                         i => i.section === section.key && (i.href !== "/dashboard" || canViewDashboard)
                     );
                     return (

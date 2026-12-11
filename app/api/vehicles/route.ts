@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/mongodb";
 import Vehicle from "@/models/Vehicle";
+import Trip from "@/models/Trip";
+import "@/models/Product";
+import { calculateActiveTripLoadSummary, type ActiveLoadSummary } from "@/lib/vehicleLoadSummary";
 
 export const dynamic = "force-dynamic";
 import { getServerSession } from "next-auth";
@@ -75,7 +78,43 @@ export async function GET() {
 
         const filter = warehouseId ? { warehouseId } : {};
         const vehicles = await Vehicle.find(filter).sort({ createdAt: -1 }).lean();
-        return NextResponse.json(vehicles);
+
+        const busyVehicleIds = vehicles
+            .filter((v: any) => v.status !== "AVAILABLE")
+            .map((v: any) => v._id);
+
+        const activeLoadByVehicle = new Map<string, ActiveLoadSummary>();
+
+        if (busyVehicleIds.length > 0) {
+            const activeTrips = await Trip.find({
+                ...(warehouseId ? { warehouseId } : {}),
+                vehicleId: { $in: busyVehicleIds },
+                status: { $in: ["LOADED", "RETURNED"] },
+            })
+                .populate("loadedItems.productId", "name pack bottlesPerPack price salePrice")
+                .sort({ createdAt: -1 })
+                .lean();
+
+            for (const trip of activeTrips as any[]) {
+                const vid = trip.vehicleId?.toString();
+                if (!vid || activeLoadByVehicle.has(vid)) continue;
+                activeLoadByVehicle.set(vid, calculateActiveTripLoadSummary(trip));
+            }
+        }
+
+        const enrichedVehicles = vehicles.map((v: any) => {
+            if (v.status === "AVAILABLE") return v;
+            const activeLoad = activeLoadByVehicle.get(v._id.toString()) ?? {
+                hasActiveTrip: false,
+                casesLoaded: 0,
+                looseBottles: 0,
+                totalBottles: 0,
+                expectedSales: 0,
+            };
+            return { ...v, activeLoad };
+        });
+
+        return NextResponse.json(enrichedVehicles);
     } catch (error) {
         return NextResponse.json(
             { error: "Failed to fetch vehicles" },

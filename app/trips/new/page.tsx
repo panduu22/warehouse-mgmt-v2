@@ -38,6 +38,16 @@ const PACK_ORDER = [
 
 const normalizeKey = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
+const formatCasesLoaded = (activeLoad?: { casesLoaded?: number; looseBottles?: number }) => {
+    const cases = activeLoad?.casesLoaded ?? 0;
+    const loose = activeLoad?.looseBottles ?? 0;
+    const caseWord = cases === 1 ? "Case" : "Cases";
+    if (loose > 0) {
+        return `${cases.toLocaleString("en-IN")} ${caseWord} + ${loose}B`;
+    }
+    return `${cases.toLocaleString("en-IN")} ${caseWord}`;
+};
+
 export default function NewTripPage() {
     const router = useRouter();
     const { activeWarehouse } = useWarehouse();
@@ -46,6 +56,20 @@ export default function NewTripPage() {
     const [products, setProducts] = useState<any[]>([]);
     const [selectedVehicle, setSelectedVehicle] = useState("");
     const [manifest, setManifest] = useState<any[]>([]);
+    const [todayLabel, setTodayLabel] = useState(() =>
+        formatIST(new Date(), { day: "2-digit", month: "short", year: "numeric" })
+    );
+
+    useEffect(() => {
+        const updateDate = () => {
+            setTodayLabel(
+                formatIST(new Date(), { day: "2-digit", month: "short", year: "numeric" })
+            );
+        };
+        updateDate();
+        const timer = setInterval(updateDate, 60_000);
+        return () => clearInterval(timer);
+    }, []);
 
     // Pack-first selection state
     const [selectedPack, setSelectedPack] = useState("");
@@ -216,9 +240,14 @@ export default function NewTripPage() {
 
                     {/* Step 1: Vehicle */}
                     <div className="bg-card p-6 rounded-2xl shadow-erp-card border border-border">
-                        <div className="flex items-center gap-3 mb-5 pb-4 border-b border-border/60">
-                            <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-sm">1</div>
-                            <h2 className="text-base font-bold text-foreground tracking-tight">Select Vehicle</h2>
+                        <div className="flex items-center justify-between gap-3 mb-5 pb-4 border-b border-border/60">
+                            <div className="flex items-center gap-3">
+                                <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-sm">1</div>
+                                <h2 className="text-base font-bold text-foreground tracking-tight">Select Vehicle</h2>
+                            </div>
+                            <span className="text-xs sm:text-sm font-semibold text-muted-foreground whitespace-nowrap" suppressHydrationWarning>
+                                {todayLabel}
+                            </span>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             {vehicles.map((v: any) => (
@@ -239,6 +268,16 @@ export default function NewTripPage() {
                                     <div className="text-sm text-muted-foreground flex items-center gap-1.5 font-medium">
                                         <Truck className="w-3.5 h-3.5" /> {v.driverName}
                                     </div>
+                                    {v.status !== "AVAILABLE" && (
+                                        <div className="mt-2.5 pt-2.5 border-t border-border/60 space-y-1 text-xs">
+                                            <div className="text-muted-foreground font-medium">
+                                                Loaded: <span className="font-bold text-foreground">{formatCasesLoaded(v.activeLoad)}</span>
+                                            </div>
+                                            <div className="text-muted-foreground font-medium">
+                                                Expected Sales: <span className="font-bold text-foreground">₹{(v.activeLoad?.expectedSales ?? 0).toLocaleString("en-IN")}</span>
+                                            </div>
+                                        </div>
+                                    )}
                                 </button>
                             ))}
                         </div>

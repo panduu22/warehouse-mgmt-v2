@@ -18,11 +18,9 @@ function toLocalDateKey(date: Date): string {
 }
 
 function parseLocalDate(dateStr: string, isEnd = false): Date {
-    const [y, m, d] = dateStr.split("-").map(Number);
-    if (isEnd) {
-        return new Date(y, m - 1, d, 23, 59, 59, 999);
-    }
-    return new Date(y, m - 1, d, 0, 0, 0, 0);
+    return isEnd
+        ? new Date(`${dateStr}T23:59:59.999+05:30`)
+        : new Date(`${dateStr}T00:00:00.000+05:30`);
 }
 
 export async function GET(req: Request) {

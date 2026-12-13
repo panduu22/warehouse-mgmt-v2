@@ -6,6 +6,7 @@ import { useSession } from "next-auth/react";
 import Link from "next/link";
 import clsx from "clsx";
 import { useWarehouse } from "@/components/WarehouseContext";
+import { isoDateIST } from "@/lib/dateUtils";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -329,38 +330,35 @@ export default function VehiclesPage() {
     const [collectPayload, setCollectPayload] = useState<CollectBalancePayload | null>(null);
     const [historyVehicle, setHistoryVehicle] = useState<{ id: string; number: string } | null>(null);
 
-    // Date range state — empty string means "no filter" (show all)
-    const todayStr = new Date().toISOString().split("T")[0];
-    const [fromDate, setFromDate] = useState<string>("");
-    const [toDate, setToDate] = useState<string>("");
+    // Date range state — defaults to today's IST date (never silently falls back to all-time)
+    const todayStr = isoDateIST();
+    const [fromDate, setFromDate] = useState<string>(todayStr);
+    const [toDate, setToDate] = useState<string>(todayStr);
 
     // Form State
     const [number, setNumber] = useState("");
     const [driver, setDriver] = useState("");
 
-    const isFiltered = !!(fromDate || toDate);
+    const isTodaySelected = fromDate === todayStr && toDate === todayStr;
 
     const fetchVehicles = useCallback(async (from: string, to: string) => {
         setLoading(true);
         try {
-            const q = new URLSearchParams();
-            // Always use custom timeframe when dates are provided
-            if (from || to) {
-                q.set("timeframe", "custom");
-                if (from) q.set("from", from);
-                if (to) q.set("to", to);
-            } else {
-                q.set("timeframe", "all");
-            }
+            const fallbackToday = isoDateIST();
+            const effectiveFrom = from || to || fallbackToday;
+            const effectiveTo = to || from || fallbackToday;
 
-            let salesUrl = `/api/vehicles/sales-summary?${q.toString()}`;
-            let balanceUrl = `/api/vehicles/balance`;
-            if (from || to) {
-                const bq = new URLSearchParams();
-                if (from) bq.set("from", from);
-                if (to) bq.set("to", to);
-                balanceUrl += `?${bq.toString()}`;
-            }
+            const q = new URLSearchParams();
+            q.set("timeframe", "custom");
+            q.set("from", effectiveFrom);
+            q.set("to", effectiveTo);
+
+            const bq = new URLSearchParams();
+            bq.set("from", effectiveFrom);
+            bq.set("to", effectiveTo);
+
+            const salesUrl = `/api/vehicles/sales-summary?${q.toString()}`;
+            const balanceUrl = `/api/vehicles/balance?${bq.toString()}`;
 
             const [salesRes, balanceRes] = await Promise.all([
                 fetch(salesUrl),
@@ -394,18 +392,21 @@ export default function VehiclesPage() {
         fetchVehicles(fromDate, toDate);
     }, [fromDate, toDate, fetchVehicles, activeWarehouse?.id]);
 
-    // Guard: keep toDate ≥ fromDate
+    // Guard: keep toDate ≥ fromDate, and reset safely to today if cleared
     const handleFromChange = (v: string) => {
-        setFromDate(v);
-        if (toDate && v && v > toDate) setToDate(v);
+        const nextFrom = v || todayStr;
+        setFromDate(nextFrom);
+        if (toDate && nextFrom > toDate) setToDate(nextFrom);
     };
     const handleToChange = (v: string) => {
-        setToDate(v);
-        if (fromDate && v && v < fromDate) setFromDate(v);
+        const nextTo = v || todayStr;
+        setToDate(nextTo);
+        if (fromDate && nextTo < fromDate) setFromDate(nextTo);
     };
-    const handleClearDates = () => {
-        setFromDate("");
-        setToDate("");
+    const handleResetToToday = () => {
+        const currentToday = isoDateIST();
+        setFromDate(currentToday);
+        setToDate(currentToday);
     };
 
     async function handleAdd(e: React.FormEvent) {
@@ -455,24 +456,19 @@ export default function VehiclesPage() {
     const totalOutstanding = vehicles.reduce((sum, v) => sum + (v.totalOutstandingBalance || 0), 0);
     const topVehicle = vehicles[0]; // already sorted by sales desc
 
-    // Friendly date range label
+    // Friendly date range label (IST)
     const dateRangeLabel = (() => {
-        if (!isFiltered) return "All Time";
+        if (isTodaySelected) return "Today";
         if (fromDate && toDate) {
             if (fromDate === toDate) {
-                const d = new Date(fromDate + "T00:00:00");
-                return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+                const d = new Date(`${fromDate}T00:00:00+05:30`);
+                return d.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" });
             }
-            const f = new Date(fromDate + "T00:00:00");
-            const t = new Date(toDate + "T00:00:00");
-            return `${f.toLocaleDateString("en-IN", { day: "numeric", month: "short" })} – ${t.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`;
+            const f = new Date(`${fromDate}T00:00:00+05:30`);
+            const t = new Date(`${toDate}T00:00:00+05:30`);
+            return `${f.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" })} – ${t.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" })}`;
         }
-        if (fromDate) {
-            const d = new Date(fromDate + "T00:00:00");
-            return `From ${d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`;
-        }
-        const d = new Date(toDate + "T00:00:00");
-        return `Until ${d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`;
+        return "Today";
     })();
 
     return (
@@ -521,25 +517,29 @@ export default function VehiclesPage() {
                         max={todayStr}
                     />
 
-                    {isFiltered && (
-                        <button
-                            onClick={handleClearDates}
-                            className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl bg-muted hover:bg-destructive/10 hover:text-destructive border border-border hover:border-destructive/30 transition-all"
-                        >
-                            <X className="w-3.5 h-3.5" />
-                            Clear
-                        </button>
-                    )}
+                    <button
+                        type="button"
+                        onClick={handleResetToToday}
+                        className={clsx(
+                            "flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl border transition-all",
+                            isTodaySelected
+                                ? "bg-primary/10 text-primary border-primary/30"
+                                : "bg-primary text-primary-foreground border-primary hover:bg-primary/90 shadow-sm"
+                        )}
+                    >
+                        <Calendar className="w-3.5 h-3.5" />
+                        Today
+                    </button>
 
-                    {!isFiltered && (
-                        <span className="text-xs font-medium text-muted-foreground italic">
-                            Showing all records · select dates to filter
-                        </span>
-                    )}
+                    <span className="text-xs font-medium text-muted-foreground italic">
+                        {isTodaySelected
+                            ? "Showing today's records · select dates for history"
+                            : `Showing ${dateRangeLabel}`}
+                    </span>
                 </div>
             </div>
 
-            {/* Fleet Summary Cards */}
+            {/* Vehicle Summary Cards */}
             {!loading && vehicles.length > 0 && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
                     <div className="bg-card border border-border rounded-2xl p-5 flex items-center gap-4 shadow-erp-card">
@@ -589,7 +589,7 @@ export default function VehiclesPage() {
                         </div>
                         <div className="min-w-0">
                             <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider truncate">
-                                Fleet Outstanding
+                                Total Outstanding
                             </p>
                             <p className={clsx("text-2xl font-black mt-0.5 truncate", totalOutstanding > 0 ? "text-rose-600" : "text-emerald-600")}>
                                 {totalOutstanding > 0 ? formatCurrency(totalOutstanding) : "₹0"}
@@ -608,7 +608,7 @@ export default function VehiclesPage() {
                         </div>
                     ) : vehicles.length === 0 ? (
                         <div className="p-12 text-center bg-card rounded-2xl border border-dashed border-border shadow-sm">
-                            <p className="text-muted-foreground font-medium">No vehicles found in the fleet.</p>
+                            <p className="text-muted-foreground font-medium">No vehicles found.</p>
                         </div>
                     ) : (
                         <>
@@ -828,7 +828,7 @@ export default function VehiclesPage() {
                             disabled={adding}
                             className="w-full bg-primary hover:bg-primary/90 text-primary-foreground py-3.5 rounded-xl font-black transition-all shadow-lg shadow-primary/20 disabled:opacity-50 active:scale-95 text-sm uppercase tracking-widest"
                         >
-                            {adding ? "Registering..." : "Add to Fleet"}
+                            {adding ? "Registering..." : "Add Vehicle"}
                         </button>
                     </form>
                 </div>

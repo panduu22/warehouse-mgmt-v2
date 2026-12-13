@@ -8,15 +8,14 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { cookies } from "next/headers";
 import Warehouse from "@/models/Warehouse";
+import { isoDateIST } from "@/lib/dateUtils";
 
 export const dynamic = "force-dynamic";
 
 function parseLocalDate(dateStr: string, isEnd = false): Date {
-    const [y, m, d] = dateStr.split("-").map(Number);
-    if (isEnd) {
-        return new Date(y, m - 1, d, 23, 59, 59, 999);
-    }
-    return new Date(y, m - 1, d, 0, 0, 0, 0);
+    return isEnd
+        ? new Date(`${dateStr}T23:59:59.999+05:30`)
+        : new Date(`${dateStr}T00:00:00.000+05:30`);
 }
 
 export async function GET(req: Request) {
@@ -50,9 +49,9 @@ export async function GET(req: Request) {
             dayStart = parseLocalDate(fromParam, false);
             dayEnd   = parseLocalDate(toParam, true);
         } else {
-            const dayStr = dateParam || new Date().toISOString().split("T")[0];
-            dayStart = new Date(`${dayStr}T00:00:00.000Z`);
-            dayEnd   = new Date(`${dayStr}T23:59:59.999Z`);
+            const dayStr = dateParam || isoDateIST();
+            dayStart = parseLocalDate(dayStr, false);
+            dayEnd   = parseLocalDate(dayStr, true);
         }
 
         // Fetch all vehicles in warehouse

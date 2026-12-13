@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Loader2, Receipt, CheckCircle, ArrowRight } from "lucide-react";
-import { formatIST, isoDateIST } from "@/lib/dateUtils";
+import { formatIST } from "@/lib/dateUtils";
 import { useWarehouse } from "@/components/WarehouseContext";
 
 export default function BillsPage() {
@@ -14,9 +14,6 @@ export default function BillsPage() {
     const [loading, setLoading] = useState(true);
     const [generating, setGenerating] = useState("");
     const { activeWarehouse } = useWarehouse();
-
-    // Manage invoice dates for pending items
-    const [dates, setDates] = useState<Record<string, string>>({});
 
     const fetchData = async () => {
         setLoading(true);
@@ -38,12 +35,6 @@ export default function BillsPage() {
                 (t: any) => t.status === "VERIFIED" && !billTripIds.has(t._id)
             );
             setPendingTrips(pending);
-            const initialDates: Record<string, string> = {};
-            pending.forEach((t: any) => {
-                // Default to today in IST
-                initialDates[t._id] = isoDateIST();
-            });
-            setDates(initialDates);
 
         } catch (e) {
             console.error(e);
@@ -63,8 +54,7 @@ export default function BillsPage() {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                    tripId,
-                    date: dates[tripId]
+                    tripId
                 })
             });
             if (res.ok) {
@@ -103,16 +93,6 @@ export default function BillsPage() {
                                 <div className="mb-4">
                                     <h3 className="font-bold text-foreground text-lg">{trip.vehicleId?.number}</h3>
                                     <p className="text-sm text-muted-foreground">Verified on {formatIST(trip.endTime, { dateStyle: 'medium' })}</p>
-                                </div>
-
-                                <div className="mb-4">
-                                    <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest block mb-1.5">Invoice Date</label>
-                                    <input
-                                        type="date"
-                                        value={dates[trip._id] || ""}
-                                        onChange={(e) => setDates({ ...dates, [trip._id]: e.target.value })}
-                                        className="w-full px-3 py-2 rounded-lg border border-border text-sm text-foreground bg-background focus:outline-none focus:ring-1 focus:ring-primary transition-all"
-                                    />
                                 </div>
 
                                 <button

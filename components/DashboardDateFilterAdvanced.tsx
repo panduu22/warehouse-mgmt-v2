@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { format, subDays, startOfMonth, endOfMonth, startOfYear, endOfYear, subMonths, startOfDay, endOfDay } from "date-fns";
 import { Calendar as CalendarIcon, ChevronDown, Check, RefreshCw, X } from "lucide-react";
 import clsx from "clsx";
+import { formatIST } from "@/lib/dateUtils";
 
 export type DateRange = {
     start: Date;
@@ -31,6 +32,17 @@ export function DashboardDateFilterAdvanced({
     lastUpdated
 }: DashboardDateFilterAdvancedProps) {
     const [isOpen, setIsOpen] = useState(false);
+
+    const getTodayISTLabel = () =>
+        formatIST(new Date(), { day: "2-digit", month: "short", year: "numeric" });
+    const [todayISTLabel, setTodayISTLabel] = useState<string>(getTodayISTLabel);
+
+    useEffect(() => {
+        const updateToday = () => setTodayISTLabel(getTodayISTLabel());
+        updateToday();
+        const timer = setInterval(updateToday, 60_000);
+        return () => clearInterval(timer);
+    }, []);
     
     // We use Local dates to avoid timezone shift on date inputs
     const [customStart, setCustomStart] = useState<string>(format(dateRange.start, "yyyy-MM-dd"));
@@ -85,6 +97,8 @@ export function DashboardDateFilterAdvanced({
                             <span>
                                 {format(dateRange.start, "dd MMM yy")} - {format(dateRange.end, "dd MMM yy")}
                             </span>
+                        ) : dateRange.label === "Today" ? (
+                            <span suppressHydrationWarning>Today · {todayISTLabel}</span>
                         ) : (
                             <span>{dateRange.label}</span>
                         )}

@@ -406,7 +406,7 @@ export default function NewTripPage() {
                         <div className="hidden print:block p-8 border-b-2 border-black mb-6">
                             <div className="flex justify-between items-start mb-6">
                                 <div>
-                                    <h1 className="text-4xl font-black uppercase tracking-tighter text-black">Load Manifest</h1>
+                                    <h1 className="text-4xl font-black uppercase tracking-tighter text-black">Load Details</h1>
                                     <p className="text-sm font-bold text-gray-600">Generated: {formatIST(new Date())}</p>
                                 </div>
                                 {activeVehicle && (
@@ -423,7 +423,7 @@ export default function NewTripPage() {
                         <div className="p-5 bg-muted/30 border-b border-border print:bg-card print:border-b-2 print:border-black">
                             <div className="flex justify-between items-center mb-4">
                                 <h2 className="font-bold text-foreground text-lg print:text-2xl print:font-black">
-                                    Manifest
+                                    Load Details
                                 </h2>
                                 {manifest.length > 0 && (
                                     <button
@@ -462,7 +462,7 @@ export default function NewTripPage() {
                                     <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mx-auto mb-3">
                                         <PackagePlus className="w-8 h-8 text-muted-foreground/30" />
                                     </div>
-                                    <p className="text-sm font-medium text-foreground mb-1">Empty Manifest</p>
+                                    <p className="text-sm font-medium text-foreground mb-1">Empty Load Details</p>
                                     <p className="text-xs">Add products from the left.</p>
                                 </div>
                             ) : (

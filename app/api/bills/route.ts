@@ -29,7 +29,7 @@ export async function POST(req: Request) {
     if (denied) return denied;
 
     try {
-        const { tripId, date } = await req.json();
+        const { tripId } = await req.json();
         
         // Get active warehouse context and connect to DB in parallel
         const [_, cookieStore] = await Promise.all([dbConnect(), cookies()]);
@@ -185,7 +185,7 @@ export async function POST(req: Request) {
             items,
             totalAmount,
             generatedBy: (session.user as any).id || (session.user as any)._id,
-            generatedAt: date ? new Date(date) : new Date(),
+            generatedAt: new Date(),
             warehouseId
         });
 

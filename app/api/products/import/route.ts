@@ -6,9 +6,22 @@ import { authOptions } from "@/lib/auth";
 import { cookies } from "next/headers";
 import Warehouse from "@/models/Warehouse";
 import mongoose from "mongoose";
-import * as XLSX from "xlsx";
+import { parseStockWorkbook, type SkippedRowDetail } from "@/lib/stockExcelParser";
 
 export const dynamic = "force-dynamic";
+
+function parseSelectedSheets(raw: FormDataEntryValue | null): string[] | undefined {
+    if (!raw) return undefined;
+    const str = String(raw).trim();
+    if (!str) return undefined;
+    try {
+        const parsed = JSON.parse(str);
+        if (Array.isArray(parsed)) return parsed.map(String);
+    } catch {
+        // Fallback to comma-separated
+    }
+    return str.split(",").map((s) => s.trim()).filter(Boolean);
+}
 
 export async function POST(req: Request) {
     const session = await getServerSession(authOptions);
@@ -32,163 +45,194 @@ export async function POST(req: Request) {
             warehouseId = main._id.toString();
         }
 
-        // Parse file from form data
+        // Parse file & options from form data
         const formData = await req.formData();
         const file = formData.get("file") as File | null;
+        const mode = String(formData.get("mode") || "import").toLowerCase();
+        const requestedSheets = parseSelectedSheets(formData.get("selectedSheets"));
+        const confirmMultiSheet = String(formData.get("confirmMultiSheet") || "false") === "true";
+
         if (!file) return NextResponse.json({ error: "No file uploaded" }, { status: 400 });
 
         const arrayBuffer = await file.arrayBuffer();
-        const workbook = XLSX.read(arrayBuffer, { type: "array" });
-        const sheetName = workbook.SheetNames[0];
-        const worksheet = workbook.Sheets[sheetName];
 
-        // Convert sheet to row objects
-        const rows: any[] = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
+        // Initial inspection to detect multiple stock sheets
+        const initialParsed = parseStockWorkbook(arrayBuffer, { selectedSheets: requestedSheets });
 
-        if (rows.length === 0) {
-            return NextResponse.json({ error: "Excel file is empty or has no data rows." }, { status: 400 });
+        if (initialParsed.detectedSheets.length === 0) {
+            return NextResponse.json(
+                {
+                    error:
+                        "No valid stock worksheet headers found. Expected columns such as Pack, Flavour, Bottles/Pack, Invoice Cost, MRP, Sale Price, and Total PC / Quantity.",
+                    ignoredSheets: initialParsed.ignoredSheets,
+                },
+                { status: 400 }
+            );
         }
 
+        const hasMultipleStockSheets = initialParsed.allStockSheetNames.length > 1;
 
+        // Safeguard: If multiple stock sheets exist and user hasn't picked one yet in preview,
+        // default preview to the latest populated stock sheet so older sheets never silently overwrite newer ones.
+        let parsed = initialParsed;
+        if (mode === "preview" && hasMultipleStockSheets && (!requestedSheets || requestedSheets.length === 0)) {
+            const latestSheet = initialParsed.allStockSheetNames[initialParsed.allStockSheetNames.length - 1];
+            parsed = parseStockWorkbook(arrayBuffer, { selectedSheets: [latestSheet] });
+        }
 
+        // Safeguard: Block blind multi-sheet import unless user selected 1 sheet or explicitly confirmed multi-sheet import
+        if (mode === "import" && hasMultipleStockSheets && parsed.selectedSheetNames.length > 1 && !confirmMultiSheet) {
+            return NextResponse.json(
+                {
+                    error:
+                        "Multiple stock worksheets detected with repeated products. Please select a specific worksheet or explicitly confirm multi-sheet import.",
+                },
+                { status: 400 }
+            );
+        }
+
+        if (parsed.totalRowsDetected === 0) {
+            return NextResponse.json(
+                {
+                    error: "No product data rows were found under the detected headers.",
+                    detectedSheets: parsed.detectedSheets,
+                    ignoredSheets: parsed.ignoredSheets,
+                },
+                { status: 400 }
+            );
+        }
+
+        // Load existing products in the active warehouse once for O(1) duplicate/update lookup
+        const existingProducts = await Product.find({ warehouseId }).select("_id name").lean();
+        const existingByName = new Map<string, string>();
+        for (const p of existingProducts as any[]) {
+            const norm = String(p.name || "").replace(/\s+/g, " ").trim().toLowerCase();
+            if (norm) existingByName.set(norm, p._id.toString());
+        }
+
+        if (mode === "preview") {
+            let addCount = 0;
+            let updateCount = 0;
+
+            const previewRows = parsed.validRows.map((row) => {
+                const existingId = existingByName.get(row.name.toLowerCase());
+                const action = existingId ? ("UPDATE" as const) : ("ADD" as const);
+                if (action === "ADD") addCount++;
+                else updateCount++;
+
+                return {
+                    ...row,
+                    action,
+                };
+            });
+
+            return NextResponse.json({
+                mode: "preview",
+                totalSheetsInWorkbook: parsed.totalSheetsInWorkbook,
+                requiresSheetSelection: hasMultipleStockSheets,
+                allStockSheetNames: parsed.allStockSheetNames,
+                selectedSheetNames: parsed.selectedSheetNames,
+                multiSheetOverlap: parsed.multiSheetOverlap,
+                detectedSheets: parsed.detectedSheets,
+                ignoredSheets: parsed.ignoredSheets,
+                summary: {
+                    totalRowsDetected: parsed.totalRowsDetected,
+                    uniqueProductCount: parsed.uniqueProductCount,
+                    validRows: parsed.validRows.length,
+                    addCount,
+                    updateCount,
+                    duplicateCount: parsed.duplicateCount,
+                    skippedCount: parsed.skippedRows.length,
+                    summaryRowsIgnored: parsed.summaryRowsIgnored,
+                },
+                previewRows,
+                skippedRows: parsed.skippedRows,
+            });
+        }
+
+        // Execute import
         let created = 0;
         let updated = 0;
-        const errors: string[] = [];
+        const skippedDetails: SkippedRowDetail[] = [...parsed.skippedRows];
 
-        for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
-            const row = rows[rowIndex];
+        for (const row of parsed.validRows) {
             try {
-                // Flexible case-insensitive column finder
-                const get = (keys: string[]) => {
-                    for (const key of keys) {
-                        const found = Object.keys(row).find(
-                            (k) => k.trim().toLowerCase() === key.toLowerCase()
-                        );
-                        if (found !== undefined && row[found] !== "") return row[found];
-                    }
-                    return undefined;
-                };
-
-                let pack = String(get(["pack", "package", "size", "volume"]) || "").trim();
-                let flavour = String(get(["flavour", "flavor", "variant", "type"]) || "").trim();
-                const productName = String(get(["product", "product name", "name", "description"]) || "").trim();
-
-                // Fallback to parsing from productName if columns are missing
-                if ((!pack || !flavour) && productName) {
-                    const PACK_PREFIXES = [
-                        "150 ml Tetra",
-                        "200 ml RGB",
-                        "250 ml PET",
-                        "300 ml RGB",
-                        "330 ml CAN",
-                        "350 ml CAN",
-                        "400 ml PET",
-                        "500 ml PET",
-                        "600 ml PET",
-                        "750 ml RGB",
-                        "1 Ltr PET",
-                        "1.25 Ltr PET",
-                        "2 Ltr PET"
-                    ];
-
-                    for (const prefix of PACK_PREFIXES) {
-                        if (productName.startsWith(prefix)) {
-                            pack = prefix;
-                            flavour = productName.substring(prefix.length).trim();
-                            break;
-                        }
-                    }
-
-                    // Ultimate fallback
-                    if (!pack) {
-                        pack = "Other";
-                        flavour = productName;
-                    }
-                }
-
-                if (!pack || !flavour) {
-                    errors.push(`Row ${rowIndex + 2}: skipped — missing Pack and Flavour`);
-                    continue;
-                }
-
-                const name = `${pack} ${flavour}`;
-
-                // Bottles/Pack = Bottles per Pack
-                const bottlesPerPack = Number(
-                    get(["bottles per pack", "bottles/pack", "bpp", "bottles_per_pack", "bottle per pack"]) || 24
-                );
-
-                // Invoice Cost
-                const invoiceCost = Number(get(["invoice cost", "invoicecost", "invoice"]) || 0);
-
-                // MRP (Base)
-                const mrp = Number(get(["mrp", "mrp (base)", "base mrp", "label price"]) || 0);
-
-                // Sale Price
-                const salePrice = Number(
-                    get(["sale price", "saleprice", "selling price", "retail price"]) || 0
-                );
-
-                // Quantity = Total PC (in bottles)
-                const rawQty = get(["total pc", "totalpc", "total_pc", "quantity", "qty", "stock", "balance"]);
-                const quantity = Number(rawQty || 0);
-
-                // displayOrder = Excel row index (0-based)
-                const displayOrder = rowIndex;
-
-                // Generate a stable, deterministic SKU from name (no random suffix for cross-warehouse consistency)
-                const skuBase = name
+                const skuBase = row.name
                     .toUpperCase()
                     .replace(/[^A-Z0-9]/g, "-")
                     .replace(/-+/g, "-")
                     .slice(0, 30);
+                const sku = `${skuBase}-${warehouseId.slice(-4)}`;
 
-                // === ACTIVE WAREHOUSE: upsert with actual quantity ===
-                const existingInActive = await Product.findOne({ name, warehouseId });
-                if (existingInActive) {
+                const existingId = existingByName.get(row.name.toLowerCase());
+                if (existingId) {
                     await Product.updateOne(
-                        { _id: existingInActive._id },
+                        { _id: existingId },
                         {
                             $set: {
-                                quantity,
-                                invoiceCost,
-                                mrp,
-                                salePrice,
-                                price: salePrice,
-                                bottlesPerPack,
-                                displayOrder,
-                                pack,
-                                flavour,
-                                sku: skuBase + "-" + warehouseId.slice(-4),
+                                quantity: row.quantity,
+                                invoiceCost: row.invoiceCost,
+                                mrp: row.mrp,
+                                salePrice: row.salePrice,
+                                price: row.salePrice,
+                                bottlesPerPack: row.bottlesPerPack,
+                                displayOrder: row.displayOrder,
+                                pack: row.pack,
+                                flavour: row.flavour,
+                                sku,
                             },
                         }
                     );
                     updated++;
                 } else {
-                    await Product.create({
-                        name,
-                        sku: skuBase + "-" + warehouseId.slice(-4),
-                        quantity,
-                        price: salePrice,
-                        invoiceCost,
-                        mrp,
-                        salePrice,
-                        bottlesPerPack,
-                        displayOrder,
-                        pack,
-                        flavour,
+                    const createdDoc = await Product.create({
+                        name: row.name,
+                        sku,
+                        quantity: row.quantity,
+                        price: row.salePrice,
+                        invoiceCost: row.invoiceCost,
+                        mrp: row.mrp,
+                        salePrice: row.salePrice,
+                        bottlesPerPack: row.bottlesPerPack,
+                        displayOrder: row.displayOrder,
+                        pack: row.pack,
+                        flavour: row.flavour,
                         warehouseId,
                     });
+                    existingByName.set(row.name.toLowerCase(), createdDoc._id.toString());
                     created++;
                 }
-
-
             } catch (rowErr: any) {
-                errors.push(`Row ${rowIndex + 2} error: ${rowErr.message}`);
+                skippedDetails.push({
+                    rowNumber: row.rowNumber,
+                    sheetName: row.sheetName,
+                    productLabel: row.name,
+                    reason: rowErr.message || "Database write failed",
+                    kind: "invalid",
+                });
             }
         }
 
-        return NextResponse.json({ success: true, created, updated, errors });
+        const duplicates = skippedDetails.filter((s) => s.kind === "duplicate").length;
+        const skipped = skippedDetails.length;
+        const errors = skippedDetails.map(
+            (s) => `${s.sheetName} Row ${s.rowNumber} (${s.productLabel}): ${s.reason}`
+        );
+
+        return NextResponse.json({
+            success: true,
+            selectedSheetNames: parsed.selectedSheetNames,
+            totalRowsDetected: parsed.totalRowsDetected,
+            created,
+            updated,
+            duplicates,
+            skipped,
+            skippedDetails,
+            errors,
+            detectedSheets: parsed.detectedSheets,
+            ignoredSheets: parsed.ignoredSheets,
+            summaryRowsIgnored: parsed.summaryRowsIgnored,
+        });
     } catch (error: any) {
         console.error("Excel Import Error:", error);
         return NextResponse.json({ error: error.message || "Failed to import Excel" }, { status: 500 });

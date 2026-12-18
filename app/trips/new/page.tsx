@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { useWarehouse } from "@/components/WarehouseContext";
 import { Loader2, Save, Trash2, Plus, PackagePlus, ArrowLeft, Truck, Printer, AlertCircle } from "lucide-react";
@@ -56,9 +57,14 @@ export default function NewTripPage() {
     const [products, setProducts] = useState<any[]>([]);
     const [selectedVehicle, setSelectedVehicle] = useState("");
     const [manifest, setManifest] = useState<any[]>([]);
+    const [mounted, setMounted] = useState(false);
     const [todayLabel, setTodayLabel] = useState(() =>
         formatIST(new Date(), { day: "2-digit", month: "short", year: "numeric" })
     );
+
+    useEffect(() => {
+        setMounted(true);
+    }, []);
 
     useEffect(() => {
         const updateDate = () => {
@@ -215,6 +221,25 @@ export default function NewTripPage() {
     };
 
     const activeVehicle = vehicles.find((v: any) => v._id === selectedVehicle) as any;
+
+    const totalLoadedSummary = manifest.reduce(
+        (acc, item) => {
+            const bpp = item.bottlesPerPack || 1;
+            const qty = Number(item.qtyLoaded || 0);
+            acc.cases += Math.floor(qty / bpp);
+            acc.looseBottles += qty % bpp;
+            acc.totalBottles += qty;
+            return acc;
+        },
+        { cases: 0, looseBottles: 0, totalBottles: 0 }
+    );
+
+    const handlePrint = () => {
+        if (manifest.length === 0) return;
+        requestAnimationFrame(() => {
+            window.print();
+        });
+    };
 
     const selectedVehicleObj = vehicles.find(v => v.id === selectedVehicle);
 
@@ -427,7 +452,8 @@ export default function NewTripPage() {
                                 </h2>
                                 {manifest.length > 0 && (
                                     <button
-                                        onClick={() => window.print()}
+                                        type="button"
+                                        onClick={handlePrint}
                                         className="h-8 px-3 bg-card hover:bg-muted border border-border rounded-lg text-xs font-semibold text-muted-foreground hover:text-foreground transition-all flex items-center gap-1.5 shadow-sm print:hidden"
                                     >
                                         <Printer className="w-3.5 h-3.5" /> Print
@@ -522,6 +548,83 @@ export default function NewTripPage() {
                 </div>
 
             </div>
+
+            {mounted &&
+                createPortal(
+                    <div id="load-vehicle-print-root">
+                        <div style={{ borderBottom: "2px solid #000", paddingBottom: "12px", marginBottom: "16px" }}>
+                            <div style={{ fontSize: "18px", fontWeight: 800, letterSpacing: "0.04em", textTransform: "uppercase" }}>
+                                ADITHYATECH – WAREHOUSE ERP
+                            </div>
+                            <div style={{ fontSize: "14px", fontWeight: 700, marginTop: "4px", textTransform: "uppercase" }}>
+                                VEHICLE LOAD DETAILS
+                            </div>
+                        </div>
+
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px 24px", marginBottom: "18px", fontSize: "13px" }}>
+                            <div><strong>Vehicle Number:</strong> {activeVehicle?.number || "Not Selected"}</div>
+                            <div><strong>Load Date:</strong> {todayLabel}</div>
+                            {activeVehicle?.driverName && (
+                                <div><strong>Driver Name:</strong> {activeVehicle.driverName}</div>
+                            )}
+                            <div>
+                                <strong>Total Loaded Cases:</strong>{" "}
+                                {totalLoadedSummary.looseBottles > 0
+                                    ? `${totalLoadedSummary.cases} Cases + ${totalLoadedSummary.looseBottles} Btls`
+                                    : `${totalLoadedSummary.cases} Cases`}
+                            </div>
+                            <div><strong>Total Loaded Bottles:</strong> {totalLoadedSummary.totalBottles}</div>
+                        </div>
+
+                        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px", marginBottom: "16px" }}>
+                            <thead>
+                                <tr>
+                                    <th style={{ border: "1px solid #000", padding: "8px 10px", textAlign: "left", fontWeight: 700, backgroundColor: "#f3f4f6" }}>PACK</th>
+                                    <th style={{ border: "1px solid #000", padding: "8px 10px", textAlign: "left", fontWeight: 700, backgroundColor: "#f3f4f6" }}>FLAVOUR</th>
+                                    <th style={{ border: "1px solid #000", padding: "8px 10px", textAlign: "right", fontWeight: 700, backgroundColor: "#f3f4f6" }}>NO. OF CASES</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {manifest.map((item, idx) => {
+                                    const bpp = item.bottlesPerPack || 1;
+                                    const qty = Number(item.qtyLoaded || 0);
+                                    const cases = Math.floor(qty / bpp);
+                                    const loose = qty % bpp;
+                                    const casesDisplay = loose > 0 ? `${cases} (+${loose} Btls)` : `${cases}`;
+                                    return (
+                                        <tr key={`${item.productId}-${idx}`} style={{ breakInside: "avoid" }}>
+                                            <td style={{ border: "1px solid #000", padding: "7px 10px" }}>{item.pack}</td>
+                                            <td style={{ border: "1px solid #000", padding: "7px 10px" }}>{item.flavour}</td>
+                                            <td style={{ border: "1px solid #000", padding: "7px 10px", textAlign: "right", fontWeight: 700 }}>{casesDisplay}</td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+
+                        <div style={{ borderTop: "2px solid #000", paddingTop: "10px", display: "flex", justifyContent: "space-between", fontSize: "13px", fontWeight: 700 }}>
+                            <span>
+                                Total Cases:{" "}
+                                {totalLoadedSummary.looseBottles > 0
+                                    ? `${totalLoadedSummary.cases} Cases + ${totalLoadedSummary.looseBottles} Btls`
+                                    : `${totalLoadedSummary.cases}`}
+                            </span>
+                            <span>Total Bottles: {totalLoadedSummary.totalBottles}</span>
+                        </div>
+
+                        <div style={{ display: "flex", justifyContent: "space-between", marginTop: "48px", paddingTop: "8px", fontSize: "12px", fontWeight: 700 }}>
+                            <div style={{ textAlign: "center" }}>
+                                <div style={{ width: "180px", borderBottom: "1px solid #000", marginBottom: "6px" }} />
+                                <div>WAREHOUSE IN-CHARGE</div>
+                            </div>
+                            <div style={{ textAlign: "center" }}>
+                                <div style={{ width: "180px", borderBottom: "1px solid #000", marginBottom: "6px" }} />
+                                <div>DRIVER SIGNATURE</div>
+                            </div>
+                        </div>
+                    </div>,
+                    document.body
+                )}
         </div>
     );
 }

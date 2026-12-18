@@ -45,10 +45,10 @@ export async function POST(req: Request) {
             warehouseId = main._id.toString();
         }
 
-        // Parse file & options from form data
+        // Parse file & options from form data (default to "preview" so accidental calls never mutate DB)
         const formData = await req.formData();
         const file = formData.get("file") as File | null;
-        const mode = String(formData.get("mode") || "import").toLowerCase();
+        const mode = String(formData.get("mode") || "preview").toLowerCase();
         const requestedSheets = parseSelectedSheets(formData.get("selectedSheets"));
         const confirmMultiSheet = String(formData.get("confirmMultiSheet") || "false") === "true";
 
@@ -71,6 +71,20 @@ export async function POST(req: Request) {
         }
 
         const hasMultipleStockSheets = initialParsed.allStockSheetNames.length > 1;
+        const defaultSheetName = initialParsed.allStockSheetNames[initialParsed.allStockSheetNames.length - 1];
+
+        if (mode === "inspect") {
+            return NextResponse.json({
+                mode: "inspect",
+                totalSheetsInWorkbook: initialParsed.totalSheetsInWorkbook,
+                requiresSheetSelection: hasMultipleStockSheets,
+                defaultSheetName,
+                allStockSheetNames: initialParsed.allStockSheetNames,
+                multiSheetOverlap: initialParsed.multiSheetOverlap,
+                detectedSheets: initialParsed.detectedSheets,
+                ignoredSheets: initialParsed.ignoredSheets,
+            });
+        }
 
         // Safeguard: If multiple stock sheets exist and user hasn't picked one yet in preview,
         // default preview to the latest populated stock sheet so older sheets never silently overwrite newer ones.

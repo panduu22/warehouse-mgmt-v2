@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Search, Download, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Printer } from "lucide-react";
 import { DrillDownModal } from "./DrillDownModal";
+import { exportCsv } from "@/lib/capacitorExport";
 import clsx from "clsx";
 
 interface RestockItem {
@@ -139,11 +140,7 @@ export function RestockingDetailsModal({ open, onClose, warehouseId, from, to, c
             rows.push(["", "", "", "Total Restocking Price", cardTotal.toFixed(2)]);
 
             const csv = rows.map((r) => r.map((c) => `"${c}"`).join(",")).join("\n");
-            const blob = new Blob([csv], { type: "text/csv" });
-            const a = document.createElement("a");
-            a.href = URL.createObjectURL(blob);
-            a.download = `restocking-details-${from}-to-${to}.csv`;
-            a.click();
+            await exportCsv(csv, `restocking-details-${from}-to-${to}.csv`);
         } catch { /* silent */ }
     };
 

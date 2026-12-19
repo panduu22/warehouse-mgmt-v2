@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Download, Loader2, CheckCircle, AlertCircle, X } from "lucide-react";
+import { exportWorkbook } from "@/lib/capacitorExport";
 
 export default function StockExportButton() {
     const [loading, setLoading] = useState(false);
@@ -70,7 +71,7 @@ export default function StockExportButton() {
 
             const filename = `Stock_Report_${safeName || "Warehouse"}.xlsx`;
 
-            XLSX.writeFile(wb, filename);
+            await exportWorkbook(wb, filename);
 
             setSuccess(true);
             // Auto-dismiss success message after 4 seconds

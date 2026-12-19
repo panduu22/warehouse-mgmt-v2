@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev --webpack",
     "build": "next build --webpack",
+    "postbuild": "node -e \"const fs=require('fs');fs.mkdirSync('out',{recursive:true});fs.copyFileSync('public/error.html','out/error.html');if(!fs.existsSync('out/index.html'))fs.writeFileSync('out/index.html','');\"",
     "start": "next start",
     "lint": "eslint"
   },

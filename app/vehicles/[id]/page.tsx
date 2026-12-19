@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import { ArrowLeft, Truck, Package, Calendar, Loader2, TrendingUp, X, Download, FileSpreadsheet, IndianRupee, Receipt, Activity, Info } from "lucide-react";
 import * as XLSX from "xlsx";
+import { exportWorkbook } from "@/lib/capacitorExport";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from "@/components/ui/table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useParams } from "next/navigation";
@@ -192,7 +193,7 @@ export default function VehicleDetailsPage() {
         if (fromDate && v && v < fromDate) setFromDate(v);
     };
 
-    const handleExport = () => {
+    const handleExport = async () => {
         if (!sales || sales.length === 0) return;
 
         const wb = XLSX.utils.book_new();
@@ -261,7 +262,11 @@ export default function VehicleDetailsPage() {
         }
 
         const fileName = `${vehicle?.number}_Sales_${rangeLabel.replace(/[^a-zA-Z0-9- ]/g, "").replace(/\s+/g, "_")}.xlsx`;
-        XLSX.writeFile(wb, fileName);
+        try {
+            await exportWorkbook(wb, fileName);
+        } catch (err) {
+            console.error("Vehicle sales Excel export failed:", err);
+        }
     };
 
     // Overall totals for the selected period

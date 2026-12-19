@@ -12,6 +12,7 @@ import clsx from "clsx";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { DashboardDateFilterAdvanced, DateRange } from "@/components/DashboardDateFilterAdvanced";
 import * as XLSX from "xlsx";
+import { exportWorkbook } from "@/lib/capacitorExport";
 import { format, subDays } from "date-fns";
 
 export function DashboardClient({ initialData, user, warehouses }: { initialData: any, user: any, warehouses: any[] }) {
@@ -104,7 +105,7 @@ export function DashboardClient({ initialData, user, warehouses }: { initialData
         fetchStats();
     }, [warehouseId, dateRange, compareEnabled, fetchStats]);
 
-    const handleExport = () => {
+    const handleExport = async () => {
         if (!dashboardData) return;
         
         const kpiData = [
@@ -150,7 +151,11 @@ export function DashboardClient({ initialData, user, warehouses }: { initialData
         XLSX.utils.book_append_sheet(wb, wsProducts, "Top Selling Products");
         XLSX.utils.book_append_sheet(wb, wsVehicles, "Top Vehicles");
         
-        XLSX.writeFile(wb, `Warehouse_Dashboard_Report_${format(new Date(), "yyyy-MM-dd")}.xlsx`);
+        try {
+            await exportWorkbook(wb, `Warehouse_Dashboard_Report_${format(new Date(), "yyyy-MM-dd")}.xlsx`);
+        } catch (err) {
+            console.error("Dashboard Excel export failed:", err);
+        }
     };
 
     const containerVariants = {

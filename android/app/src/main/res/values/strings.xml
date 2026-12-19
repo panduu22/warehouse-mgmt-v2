@@ -2,6 +2,6 @@
 <resources>
     <string name="app_name">AdithyaTech</string>
     <string name="title_activity_main">AdithyaTech</string>
-    <string name="package_name">com.adithyatech.warehouse</string>
-    <string name="custom_url_scheme">com.adithyatech.warehouse</string>
+    <string name="package_name">com.adithyatech.app</string>
+    <string name="custom_url_scheme">com.adithyatech.app</string>
 </resources>

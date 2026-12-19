@@ -6,6 +6,7 @@ import {
     Pencil, Trash2, X, AlertTriangle, Check, Loader2,
 } from "lucide-react";
 import { DrillDownModal } from "./DrillDownModal";
+import { exportCsv } from "@/lib/capacitorExport";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -364,11 +365,7 @@ export function PaymentDetailsModal({ open, onClose, warehouseId, from, to, card
             for (const r of all) rows.push([fmtDate(r.date), r.enteredBy, r.remarks, r.amount.toFixed(2)]);
             rows.push(["", "", "Total Amount Paid", cardTotal.toFixed(2)]);
             const csv  = rows.map((r) => r.map((c) => `"${c}"`).join(",")).join("\n");
-            const blob = new Blob([csv], { type: "text/csv" });
-            const a    = document.createElement("a");
-            a.href     = URL.createObjectURL(blob);
-            a.download = `payment-details-${from}-to-${to}.csv`;
-            a.click();
+            await exportCsv(csv, `payment-details-${from}-to-${to}.csv`);
         } catch { /* silent */ }
     };
 

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Download, Loader2, CheckCircle, AlertCircle, X } from "lucide-react";
+import { exportWorkbook } from "@/lib/capacitorExport";
 
 interface RestockExcelExportButtonProps {
     filters: {
@@ -127,7 +128,7 @@ export default function RestockExcelExportButton({ filters, warehouseName }: Res
             const safeWhName = (warehouseName || "All_Warehouses").replace(/[^a-zA-Z0-9_-]/g, "_");
             const filename = `Restock_History_${safeWhName}_${today}.xlsx`;
 
-            XLSX.writeFile(wb, filename);
+            await exportWorkbook(wb, filename);
 
             setSuccess(true);
             setTimeout(() => setSuccess(false), 4000);

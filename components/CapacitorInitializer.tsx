@@ -17,6 +17,16 @@ export function CapacitorInitializer() {
           await StatusBar.setStyle({ style: Style.Dark });
           if (Capacitor.getPlatform() === 'android') {
             await StatusBar.setBackgroundColor({ color: '#0F172A' });
+
+            const win = window as Window & {
+              AndroidPrint?: { print: (jobName: string) => void };
+            };
+            if (win.AndroidPrint && typeof win.AndroidPrint.print === 'function') {
+              const nativePrint = win.AndroidPrint;
+              window.print = () => {
+                nativePrint.print(document.title || 'AdithyaTech Document');
+              };
+            }
           }
           
           // Hide the splash screen once the Next.js app has hydrated

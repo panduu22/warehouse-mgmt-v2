@@ -146,10 +146,22 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
                         </div>
                         <div className="md:text-right flex flex-col gap-1">
                             <h2 className="font-black text-foreground text-2xl uppercase tracking-tighter">{bill.warehouseId?.name || "WMS CORP"}</h2>
-                            <p className="text-muted-foreground text-sm leading-relaxed max-w-[200px] md:ml-auto">
-                                {bill.warehouseId?.location || "Main Warehouse Facility"}<br />
-                                Inventory Management System
+                            <p className="text-muted-foreground text-sm leading-relaxed max-w-[240px] md:ml-auto">
+                                {bill.warehouseId?.address || bill.warehouseId?.location || "Main Warehouse Facility"}
                             </p>
+                            {bill.warehouseId?.gstNo || bill.warehouseId?.phone ? (
+                                <div className="text-xs font-semibold text-foreground/80 space-y-0.5 mt-1">
+                                    <div>GSTIN: <span className="font-mono">{bill.warehouseId?.gstNo || "Not Configured"}</span></div>
+                                    <div>Ph: {bill.warehouseId?.phone || "Not Configured"}</div>
+                                </div>
+                            ) : (
+                                <div className="text-xs font-semibold text-amber-700 mt-1">
+                                    <span>Invoice GSTIN &amp; Mobile not configured. </span>
+                                    <Link href="/warehouses/invoice-details" className="underline print:hidden">
+                                        Set up now
+                                    </Link>
+                                </div>
+                            )}
                         </div>
                     </div>
 
@@ -350,9 +362,9 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
                 {/* Header */}
                 <div className="text-center flex flex-col items-center justify-center gap-0.5">
                     <div className="text-[14px] font-bold uppercase tracking-wider">{bill.warehouseId?.name || "ADITHYATECH WAREHOUSE ERP"}</div>
-                    <div className="text-[11px] leading-tight text-center">{bill.warehouseId?.address || bill.warehouseId?.location || "Main Road, Rayachoty, Kadapa, Andhra Pradesh - 516269"}</div>
-                    <div className="text-[11px]">GSTIN: {bill.warehouseId?.gstNo || "37ABCDE1234F1Z5"}</div>
-                    <div className="text-[11px]">Ph: {bill.warehouseId?.phone || "+91 98765 43210"}</div>
+                    <div className="text-[11px] leading-tight text-center">{bill.warehouseId?.address || bill.warehouseId?.location || "Main Warehouse Facility"}</div>
+                    <div className="text-[11px]">GSTIN: {bill.warehouseId?.gstNo || "Not Configured"}</div>
+                    <div className="text-[11px]">Ph: {bill.warehouseId?.phone || "Not Configured"}</div>
                 </div>
 
                 <hr className="receipt-sep" />

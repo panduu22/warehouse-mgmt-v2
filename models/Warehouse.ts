@@ -3,6 +3,11 @@ import mongoose, { Schema, Document, Model } from "mongoose";
 export interface IWarehouse extends Document {
     name: string;
     address?: string;
+    gstNo?: string;
+    phone?: string;
+    invoiceDetailsLocked?: boolean;
+    invoiceDetailsSavedAt?: Date;
+    invoiceDetailsSavedBy?: mongoose.Types.ObjectId;
     isMain: boolean;
     createdBy: mongoose.Types.ObjectId;
     adminId?: mongoose.Types.ObjectId;
@@ -14,6 +19,11 @@ const WarehouseSchema: Schema<IWarehouse> = new Schema(
     {
         name: { type: String, required: true },
         address: { type: String },
+        gstNo: { type: String, trim: true, uppercase: true, default: "" },
+        phone: { type: String, trim: true, default: "" },
+        invoiceDetailsLocked: { type: Boolean, default: false },
+        invoiceDetailsSavedAt: { type: Date },
+        invoiceDetailsSavedBy: { type: Schema.Types.ObjectId, ref: "User" },
         isMain: { type: Boolean, default: false },
         createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
         // Optional reference to the Warehouse Admin

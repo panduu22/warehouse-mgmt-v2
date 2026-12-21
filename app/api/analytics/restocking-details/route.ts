@@ -88,7 +88,9 @@ export async function GET(req: NextRequest) {
         };
 
         let records: DetailRecord[] = restocks.map((restock) => {
-            let restockCost = 0;
+            let restockGrossCost = 0;
+            let itemDiscountSum = 0;
+            let itemTaxSum = 0;
             const items = (restock.items as any[]).map((item) => {
                 const prod         = productMap.get(item.productId.toString());
                 const invoiceCost  = prod?.invoiceCost   ?? 0;
@@ -97,7 +99,9 @@ export async function GET(req: NextRequest) {
                 const packs        = Math.floor(qty / bpp);
                 const bottles      = qty % bpp;
                 const lineAmount   = packs * invoiceCost + bottles * (invoiceCost / bpp);
-                restockCost += lineAmount;
+                restockGrossCost += lineAmount;
+                itemDiscountSum += Math.max(0, Number(item.discountAmount) || 0);
+                itemTaxSum += Math.max(0, Number(item.taxAmount) || 0);
 
                 const productName = prod
                     ? [prod.name, prod.flavour, prod.pack].filter(Boolean).join(" ")
@@ -114,7 +118,17 @@ export async function GET(req: NextRequest) {
                 };
             });
 
-            grandTotal += restockCost;
+            const rawDiscount = itemDiscountSum > 0
+                ? itemDiscountSum
+                : Math.max(0, Number((restock as any).companyDiscount) || 0);
+            const rawTax = itemTaxSum > 0
+                ? itemTaxSum
+                : Math.max(0, Number((restock as any).taxAmount) || 0);
+            const discount = Math.min(restockGrossCost, Math.round(rawDiscount * 100) / 100);
+            const tax = Math.min(Math.max(0, restockGrossCost - discount), Math.round(rawTax * 100) / 100);
+            const restockCost = Math.round(Math.max(0, restockGrossCost - discount - tax) * 100) / 100;
+
+            grandTotal = Math.round((grandTotal + restockCost) * 100) / 100;
 
             return {
                 date: fmt(new Date(restock.createdAt)),

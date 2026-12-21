@@ -32,6 +32,7 @@ export default function DailyAccountsPage() {
 
   // Track totals from the cards to calculate balance
   const [restockTotal, setRestockTotal] = useState(0);
+  const [companyDiscountTotal, setCompanyDiscountTotal] = useState(0);
   const [schemeTotal, setSchemeTotal] = useState(0);
   const [paidTotal, setPaidTotal] = useState(0);
 
@@ -61,6 +62,10 @@ export default function DailyAccountsPage() {
   }, [activePrintReport]);
 
   const handleRestockChange = useCallback((v: number | null) => setRestockTotal(v || 0), []);
+  const handleRestockDataChange = useCallback(
+    (d: { totalCompanyDiscount?: number }) => setCompanyDiscountTotal(Number(d?.totalCompanyDiscount) || 0),
+    []
+  );
   const handleSchemeChange  = useCallback((v: number | null) => setSchemeTotal(v || 0), []);
   const handlePaidChange    = useCallback((v: number | null) => setPaidTotal(v || 0), []);
 
@@ -69,8 +74,9 @@ export default function DailyAccountsPage() {
   const handleSchemeViewDetails   = useCallback((from: string, to: string, total: number) => setSchemeModal({ open: true, from, to, total }), []);
   const handlePaymentViewDetails  = useCallback((from: string, to: string, total: number) => setPaymentModal({ open: true, from, to, total }), []);
 
-  // Balance = Total Scheme Value + Total Amount Paid - Total Restocking Price
-  const balance = schemeTotal + paidTotal - restockTotal;
+  // Balance = Total Scheme Value + Total Amount Paid - Total Restocking Price + Total Company Discount
+  const balance =
+    Math.round((schemeTotal + paidTotal - restockTotal + companyDiscountTotal) * 100) / 100;
 
   const balanceColor =
     balance > 0
@@ -162,6 +168,7 @@ export default function DailyAccountsPage() {
                 apiPath="/api/analytics/daily-restocking"
                 responseKey="totalRestockingPrice"
                 onTotalChange={handleRestockChange}
+                onDataChange={handleRestockDataChange}
                 onPrint={handlePrint}
                 onViewDetails={handleRestockViewDetails}
                 colorClass="text-primary"
@@ -188,11 +195,16 @@ export default function DailyAccountsPage() {
               <div className="bg-card rounded-2xl shadow-erp-card border border-border p-6 flex flex-col gap-4">
                 <h2 className="text-base font-bold text-foreground uppercase tracking-wide">Balance</h2>
                 <div className="text-xs font-medium text-muted-foreground">
-                  Total Scheme Value + Total Amount Paid – Total Restocking Price
+                  Total Scheme Value + Total Amount Paid – Total Restocking Price + Total Company Discount
                 </div>
                 <div className={clsx('mt-2 text-4xl font-black tracking-tight', balanceColor)}>
                   {formattedBalance}
                 </div>
+                {companyDiscountTotal > 0 && (
+                  <div className="text-xs font-semibold text-emerald-700">
+                    Total Company Discount: +{new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(companyDiscountTotal)}
+                  </div>
+                )}
               </div>
 
             </div>

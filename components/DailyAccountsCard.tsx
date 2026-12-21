@@ -12,6 +12,7 @@ interface DailyAccountsCardProps {
   /** Key in the JSON response to read, e.g. "totalRestockingPrice" */
   responseKey: string;
   onTotalChange?: (total: number | null) => void;
+  onDataChange?: (data: any) => void;
   onPrint?: (title: string, from: string, to: string, breakdown: { date: string; amount: number }[], total: number) => void;
   onViewDetails?: (from: string, to: string, total: number) => void;
   colorClass?: string;
@@ -22,6 +23,7 @@ export const DailyAccountsCard: React.FC<DailyAccountsCardProps> = ({
   apiPath,
   responseKey,
   onTotalChange,
+  onDataChange,
   onPrint,
   onViewDetails,
   colorClass = 'text-primary',
@@ -51,10 +53,11 @@ export const DailyAccountsCard: React.FC<DailyAccountsCardProps> = ({
         setTotal(val);
         setBreakdown(data.breakdown || []);
         onTotalChange?.(val);
+        onDataChange?.(data);
       })
       .catch((e: Error) => { console.error(e); setError('Failed to load. ' + e.message); })
       .finally(() => setLoading(false));
-  }, [from, to, activeWarehouse?.id, apiPath, responseKey, onTotalChange]);
+  }, [from, to, activeWarehouse?.id, apiPath, responseKey, onTotalChange, onDataChange]);
 
   useEffect(() => { fetchTotal(); }, [fetchTotal]);
 

@@ -55,7 +55,7 @@ export async function GET(req: NextRequest) {
         }).lean();
 
         if (restocks.length === 0) {
-            return NextResponse.json({ totalRestockingPrice: 0, breakdown: [] });
+            return NextResponse.json({ totalRestockingPrice: 0, totalCompanyDiscount: 0, breakdown: [] });
         }
 
         // Collect unique productIds
@@ -77,6 +77,7 @@ export async function GET(req: NextRequest) {
 
         // Calculate total and breakdown
         let totalRestockingPrice = 0;
+        let totalCompanyDiscount = 0;
         const breakdownMap = new Map<string, number>();
 
         for (const restock of restocks) {
@@ -89,7 +90,9 @@ export async function GET(req: NextRequest) {
                 day: '2-digit',
             }).format(dateObj);
 
-            let restockCost = 0;
+            let restockGrossCost = 0;
+            let itemDiscountSum = 0;
+            let itemTaxSum = 0;
             for (const item of restock.items as any[]) {
                 const prod = productMap.get(item.productId.toString());
                 const invoiceCost   = prod?.invoiceCost   ?? 0;
@@ -97,20 +100,33 @@ export async function GET(req: NextRequest) {
                 const qty           = item.qtyAdded ?? 0;
                 const packs         = Math.floor(qty / bottlesPerPack);
                 const bottles       = qty % bottlesPerPack;
-                restockCost +=
+                restockGrossCost +=
                     packs * invoiceCost +
                     bottles * (invoiceCost / bottlesPerPack);
+                itemDiscountSum += Math.max(0, Number(item.discountAmount) || 0);
+                itemTaxSum += Math.max(0, Number(item.taxAmount) || 0);
             }
 
-            totalRestockingPrice += restockCost;
-            breakdownMap.set(istDateStr, (breakdownMap.get(istDateStr) || 0) + restockCost);
+            const rawDiscount = itemDiscountSum > 0
+                ? itemDiscountSum
+                : Math.max(0, Number((restock as any).companyDiscount) || 0);
+            const rawTax = itemTaxSum > 0
+                ? itemTaxSum
+                : Math.max(0, Number((restock as any).taxAmount) || 0);
+            const discount = Math.min(restockGrossCost, Math.round(rawDiscount * 100) / 100);
+            const tax = Math.min(Math.max(0, restockGrossCost - discount), Math.round(rawTax * 100) / 100);
+            const restockCost = Math.round(Math.max(0, restockGrossCost - discount - tax) * 100) / 100;
+
+            totalCompanyDiscount = Math.round((totalCompanyDiscount + discount) * 100) / 100;
+            totalRestockingPrice = Math.round((totalRestockingPrice + restockCost) * 100) / 100;
+            breakdownMap.set(istDateStr, Math.round(((breakdownMap.get(istDateStr) || 0) + restockCost) * 100) / 100);
         }
 
         const breakdown = Array.from(breakdownMap.entries())
             .map(([date, amount]) => ({ date, amount }))
             .sort((a, b) => a.date.localeCompare(b.date));
 
-        return NextResponse.json({ totalRestockingPrice, breakdown });
+        return NextResponse.json({ totalRestockingPrice, totalCompanyDiscount, breakdown });
     } catch (error) {
         console.error("daily-restocking API error:", error);
         return NextResponse.json({ error: "Failed to calculate restocking price" }, { status: 500 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, KeyboardEvent, ClipboardEvent } from "react";
+import { useState, useEffect, useRef, KeyboardEvent, ClipboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useWarehouse } from "@/components/WarehouseContext";
 import Link from "next/link";
@@ -73,9 +73,19 @@ interface CartItem {
     pack: string;
     flavour: string;
     bottlesPerPack: number;
-    qtyAdded: number; // total bottles
-    casesRestocked: number; // original cases entered (addPacks)
-    bottlesRestocked: number; // original bottles entered (addBottles)
+    qtyAdded: number; // accepted bottles
+    receivedCases: number;
+    receivedBottles: number;
+    receivedTotalBottles: number;
+    damagedBottles: number;
+    discountInput: string;
+    discountAmount: number;
+    taxPercentInput: string;
+    taxPercent: number;
+    taxAmount: number;
+    acceptedBottles: number;
+    casesRestocked: number; // accepted cases
+    bottlesRestocked: number; // accepted loose bottles
     invoiceCost?: number;
 }
 
@@ -85,7 +95,24 @@ interface ConfirmedRestock {
     warehouseName: string;
     createdAt: string;
     items: CartItem[];
+    grossAmount: number;
+    damagedValue: number;
+    companyDiscount: number;
+    taxAmount: number;
+    netAmount: number;
+    totalReceivedBottles: number;
+    totalDamagedBottles: number;
+    totalAcceptedBottles: number;
 }
+
+const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+const formatINR = (n: number) =>
+    new Intl.NumberFormat("en-IN", {
+        style: "currency",
+        currency: "INR",
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    }).format(n);
 
 // ─── Component ─────────────────────────────────────────────────────────────────
 export default function AddStockPage() {
@@ -105,6 +132,21 @@ export default function AddStockPage() {
     // Cart
     const [cart, setCart] = useState<CartItem[]>([]);
     const [saving, setSaving] = useState(false);
+    const idempotencyKeyRef = useRef<string | null>(null);
+
+    const resetIdempotencyKey = () => {
+        idempotencyKeyRef.current = null;
+    };
+
+    const getSubmissionIdempotencyKey = () => {
+        if (!idempotencyKeyRef.current) {
+            idempotencyKeyRef.current =
+                typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+                    ? crypto.randomUUID()
+                    : `rst-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+        }
+        return idempotencyKeyRef.current;
+    };
 
     // After confirmation — hold receipt data for print
     const [confirmedRestock, setConfirmedRestock] = useState<ConfirmedRestock | null>(null);
@@ -156,6 +198,7 @@ export default function AddStockPage() {
         setSelectedFlavour("");
         setTargetProduct(null);
         setCart([]);
+        resetIdempotencyKey();
         setConfirmedRestock(null);
         setProducts([]);
         setPackGroups([]);
@@ -236,6 +279,7 @@ export default function AddStockPage() {
     // ── Cart actions ───────────────────────────────────────────────────────────
     const addToCart = () => {
         if (!targetProduct) return;
+        resetIdempotencyKey();
         const bpp: number = targetProduct.bottlesPerPack;
         const enteredCases = parseInt(addPacks || "0", 10);
         const enteredBottles = parseInt(addBottles || "0", 10);
@@ -248,11 +292,18 @@ export default function AddStockPage() {
             );
             if (existingIdx >= 0) {
                 const updated = [...prev];
+                const curr = updated[existingIdx];
+                const newReceivedTotal = curr.receivedTotalBottles + totalBottles;
+                const newAccepted = Math.max(0, newReceivedTotal - curr.damagedBottles);
                 updated[existingIdx] = {
-                    ...updated[existingIdx],
-                    qtyAdded: updated[existingIdx].qtyAdded + totalBottles,
-                    casesRestocked: (updated[existingIdx].casesRestocked || 0) + enteredCases,
-                    bottlesRestocked: (updated[existingIdx].bottlesRestocked || 0) + enteredBottles,
+                    ...curr,
+                    receivedTotalBottles: newReceivedTotal,
+                    receivedCases: Math.floor(newReceivedTotal / bpp),
+                    receivedBottles: newReceivedTotal % bpp,
+                    acceptedBottles: newAccepted,
+                    qtyAdded: newAccepted,
+                    casesRestocked: Math.floor(newAccepted / bpp),
+                    bottlesRestocked: newAccepted % bpp,
                 };
                 return updated;
             }
@@ -264,8 +315,18 @@ export default function AddStockPage() {
                     flavour: targetProduct.flavour,
                     bottlesPerPack: bpp,
                     qtyAdded: totalBottles,
-                    casesRestocked: enteredCases,
-                    bottlesRestocked: enteredBottles,
+                    receivedCases: Math.floor(totalBottles / bpp),
+                    receivedBottles: totalBottles % bpp,
+                    receivedTotalBottles: totalBottles,
+                    damagedBottles: 0,
+                    discountInput: "0",
+                    discountAmount: 0,
+                    taxPercentInput: "0",
+                    taxPercent: 0,
+                    taxAmount: 0,
+                    acceptedBottles: totalBottles,
+                    casesRestocked: Math.floor(totalBottles / bpp),
+                    bottlesRestocked: totalBottles % bpp,
                     invoiceCost: targetProduct.invoiceCost || 0,
                 },
             ];
@@ -276,23 +337,188 @@ export default function AddStockPage() {
         setSelectedFlavour(""); // keep pack open for next flavour
     };
 
-    const removeFromCart = (idx: number) =>
+    const removeFromCart = (idx: number) => {
+        resetIdempotencyKey();
         setCart((prev) => prev.filter((_, i) => i !== idx));
+    };
+
+    const updateCartDamagedBottles = (idx: number, rawValue: string) => {
+        resetIdempotencyKey();
+        const cleaned = rawValue.replace(/[^0-9]/g, "");
+        const damaged = cleaned === "" ? 0 : parseInt(cleaned, 10);
+        setCart((prev) =>
+            prev.map((item, i) => {
+                if (i !== idx) return item;
+                const safeDamaged = Number.isFinite(damaged) ? damaged : 0;
+                const accepted = Math.max(0, item.receivedTotalBottles - safeDamaged);
+                return {
+                    ...item,
+                    damagedBottles: safeDamaged,
+                    acceptedBottles: accepted,
+                    qtyAdded: accepted,
+                    casesRestocked: Math.floor(accepted / item.bottlesPerPack),
+                    bottlesRestocked: accepted % item.bottlesPerPack,
+                };
+            })
+        );
+    };
+
+    const updateCartDiscount = (idx: number, rawValue: string) => {
+        resetIdempotencyKey();
+        const trimmed = rawValue.trim();
+        const parsed = trimmed === "" ? 0 : Number(trimmed);
+        setCart((prev) =>
+            prev.map((item, i) => {
+                if (i !== idx) return item;
+                const validDiscount = Number.isFinite(parsed) && parsed >= 0 ? round2(parsed) : -1;
+                const validTaxPct = item.taxPercent >= 0 && item.taxPercent <= 100 ? item.taxPercent : 0;
+                const taxAmt = validDiscount >= 0 ? round2((validDiscount * validTaxPct) / 100) : 0;
+                return {
+                    ...item,
+                    discountInput: rawValue,
+                    discountAmount: validDiscount,
+                    taxAmount: taxAmt,
+                };
+            })
+        );
+    };
+
+    const updateCartTaxPercent = (idx: number, rawValue: string) => {
+        resetIdempotencyKey();
+        const trimmed = rawValue.trim();
+        const parsed = trimmed === "" ? 0 : Number(trimmed);
+        setCart((prev) =>
+            prev.map((item, i) => {
+                if (i !== idx) return item;
+                const validTaxPct =
+                    Number.isFinite(parsed) && parsed >= 0 && parsed <= 100 ? round2(parsed) : -1;
+                const validDiscount = item.discountAmount >= 0 ? item.discountAmount : 0;
+                const taxAmt = validTaxPct >= 0 ? round2((validDiscount * validTaxPct) / 100) : 0;
+                return {
+                    ...item,
+                    taxPercentInput: rawValue,
+                    taxPercent: validTaxPct,
+                    taxAmount: taxAmt,
+                };
+            })
+        );
+    };
+
+    // ── Derived cart financials & validation ──────────────────────────────────
+    const cartSummary = cart.reduce(
+        (acc, item) => {
+            const bpp = item.bottlesPerPack || 1;
+            const rec = item.receivedTotalBottles;
+            const recCases = Math.floor(rec / bpp);
+            const recLoose = rec % bpp;
+
+            const dmg = item.damagedBottles;
+            const dmgCases = Math.floor(dmg / bpp);
+            const dmgLoose = dmg % bpp;
+
+            const accepted = Math.max(0, rec - dmg);
+            const acceptedCases = Math.floor(accepted / bpp);
+            const acceptedLoose = accepted % bpp;
+
+            const invoiceCost = item.invoiceCost || 0;
+            const costPerBottle = bpp > 0 ? invoiceCost / bpp : 0;
+
+            const lineGross = round2(round2(recCases * invoiceCost) + round2(recLoose * costPerBottle));
+            const lineDamagedVal = round2(round2(dmgCases * invoiceCost) + round2(dmgLoose * costPerBottle));
+            const lineDiscount = item.discountAmount >= 0 ? round2(item.discountAmount) : 0;
+            const lineTaxPct = item.taxPercent >= 0 && item.taxPercent <= 100 ? item.taxPercent : 0;
+            const lineTax = round2((lineDiscount * lineTaxPct) / 100);
+
+            acc.totalReceivedBottles += rec;
+            acc.totalReceivedCases += recCases;
+            acc.totalReceivedLoose += recLoose;
+            acc.totalDamagedBottles += dmg;
+            acc.totalAcceptedBottles += accepted;
+            acc.totalAcceptedCases += acceptedCases;
+            acc.totalAcceptedLoose += acceptedLoose;
+            acc.grossRestockingValue = round2(acc.grossRestockingValue + lineGross);
+            acc.damagedBottlesValue = round2(acc.damagedBottlesValue + lineDamagedVal);
+            acc.totalCompanyDiscount = round2(acc.totalCompanyDiscount + lineDiscount);
+            acc.totalTaxAmount = round2(acc.totalTaxAmount + lineTax);
+            return acc;
+        },
+        {
+            totalReceivedBottles: 0,
+            totalReceivedCases: 0,
+            totalReceivedLoose: 0,
+            totalDamagedBottles: 0,
+            totalAcceptedBottles: 0,
+            totalAcceptedCases: 0,
+            totalAcceptedLoose: 0,
+            grossRestockingValue: 0,
+            damagedBottlesValue: 0,
+            totalCompanyDiscount: 0,
+            totalTaxAmount: 0,
+        }
+    );
+
+    const hasInvalidDamage = cart.some(
+        (item) =>
+            !Number.isInteger(item.damagedBottles) ||
+            item.damagedBottles < 0 ||
+            item.damagedBottles > item.receivedTotalBottles
+    );
+
+    const hasInvalidProductDiscount = cart.some((item) => {
+        const trimmed = item.discountInput.trim();
+        if (trimmed === "") return false;
+        const val = Number(trimmed);
+        return !Number.isFinite(val) || Number.isNaN(val) || val < 0;
+    });
+
+    const hasInvalidProductTax = cart.some((item) => {
+        const trimmed = item.taxPercentInput.trim();
+        if (trimmed === "") return false;
+        const val = Number(trimmed);
+        return !Number.isFinite(val) || Number.isNaN(val) || val < 0 || val > 100;
+    });
+
+    const totalDeductions = round2(
+        cartSummary.damagedBottlesValue + cartSummary.totalCompanyDiscount + cartSummary.totalTaxAmount
+    );
+    const deductionsExceedGross = totalDeductions > cartSummary.grossRestockingValue;
+    const discountValidationError = hasInvalidProductDiscount
+        ? "Product discounts must be valid non-negative amounts."
+        : hasInvalidProductTax
+        ? "TAX (%) must be between 0 and 100."
+        : deductionsExceedGross
+        ? `Total deductions (Damaged ${formatINR(cartSummary.damagedBottlesValue)} + Discount ${formatINR(cartSummary.totalCompanyDiscount)} + TAX ${formatINR(cartSummary.totalTaxAmount)}) cannot exceed Gross Value (${formatINR(cartSummary.grossRestockingValue)}).`
+        : "";
+
+    const netRestockingCost = round2(
+        Math.max(
+            0,
+            cartSummary.grossRestockingValue -
+                cartSummary.damagedBottlesValue -
+                cartSummary.totalCompanyDiscount -
+                cartSummary.totalTaxAmount
+        )
+    );
 
     // ── Confirm restock ────────────────────────────────────────────────────────
     const handleConfirmRestock = async () => {
-        if (cart.length === 0) return;
+        if (cart.length === 0 || saving || hasInvalidDamage || Boolean(discountValidationError)) return;
         setSaving(true);
+        const submissionKey = getSubmissionIdempotencyKey();
         try {
             const res = await fetch("/api/restocks", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
+                    idempotencyKey: submissionKey,
                     items: cart.map((c) => ({
                         productId: c.productId,
-                        qtyAdded: c.qtyAdded,
-                        casesRestocked: c.casesRestocked,
-                        bottlesRestocked: c.bottlesRestocked,
+                        receivedCases: c.receivedCases,
+                        receivedBottles: c.receivedBottles,
+                        damagedBottles: c.damagedBottles,
+                        discountAmount: c.discountAmount > 0 ? c.discountAmount : 0,
+                        taxPercent: c.taxPercent > 0 ? c.taxPercent : 0,
+                        qtyAdded: c.acceptedBottles,
                         pack: c.pack,
                         flavour: c.flavour,
                         bottlesPerPack: c.bottlesPerPack,
@@ -309,10 +535,19 @@ export default function AddStockPage() {
                 warehouseName: restock.warehouseName,
                 createdAt: restock.createdAt,
                 items: cart,
+                grossAmount: restock.grossAmount ?? cartSummary.grossRestockingValue,
+                damagedValue: restock.damagedValue ?? cartSummary.damagedBottlesValue,
+                companyDiscount: restock.companyDiscount ?? cartSummary.totalCompanyDiscount,
+                taxAmount: restock.taxAmount ?? cartSummary.totalTaxAmount,
+                netAmount: restock.netAmount ?? netRestockingCost,
+                totalReceivedBottles: restock.totalReceivedBottles ?? cartSummary.totalReceivedBottles,
+                totalDamagedBottles: restock.totalDamagedBottles ?? cartSummary.totalDamagedBottles,
+                totalAcceptedBottles: restock.totalAcceptedBottles ?? cartSummary.totalAcceptedBottles,
             });
 
             // Clear cart and refresh products (stock changed)
             setCart([]);
+            resetIdempotencyKey();
             fetch("/api/products")
                 .then((r) => r.json())
                 .then(setProducts)
@@ -718,52 +953,113 @@ export default function AddStockPage() {
                                 </div>
 
                                 {/* Cart / receipt totals */}
-                                {(cart.length > 0 || confirmedRestock) && (
-                                    <>
-                                        <div className="flex justify-between text-sm print:mt-4">
-                                            <span className="text-muted-foreground font-medium print:font-bold print:text-lg">
-                                                Total Added
-                                            </span>
-                                            <span className="font-bold text-foreground print:text-2xl print:font-black">
-                                                {(() => {
-                                                    const items = confirmedRestock
-                                                        ? confirmedRestock.items
-                                                        : cart;
-                                                    let p = 0,
-                                                        b = 0;
-                                                    items.forEach((i) => {
-                                                        p += Math.floor(i.qtyAdded / i.bottlesPerPack);
-                                                        b += i.qtyAdded % i.bottlesPerPack;
-                                                    });
-                                                    return `${p} Cases + ${b} Bottles`;
-                                                })()}
-                                            </span>
+                                {(cart.length > 0 || confirmedRestock) && (() => {
+                                    const activeItems = confirmedRestock ? confirmedRestock.items : cart;
+                                    const totalProductsCount = activeItems.length;
+                                    let receivedCasesSum = 0;
+                                    let receivedLooseSum = 0;
+                                    let damagedBottlesSum = 0;
+                                    let acceptedCasesSum = 0;
+                                    let acceptedLooseSum = 0;
+                                    let grossVal = 0;
+                                    let damagedVal = 0;
+                                    let discountVal = 0;
+                                    let taxVal = 0;
+
+                                    activeItems.forEach((i) => {
+                                        const bpp = i.bottlesPerPack || 1;
+                                        const rec = i.receivedTotalBottles ?? i.qtyAdded;
+                                        const recCases = Math.floor(rec / bpp);
+                                        const recLoose = rec % bpp;
+                                        const dmg = i.damagedBottles ?? 0;
+                                        const dmgCases = Math.floor(dmg / bpp);
+                                        const dmgLoose = dmg % bpp;
+                                        const acc = Math.max(0, rec - dmg);
+                                        const accCases = Math.floor(acc / bpp);
+                                        const accLoose = acc % bpp;
+                                        const invCost = i.invoiceCost || 0;
+                                        const costPerBottle = bpp > 0 ? invCost / bpp : 0;
+
+                                        const lineGross = round2(round2(recCases * invCost) + round2(recLoose * costPerBottle));
+                                        const lineDamaged = round2(round2(dmgCases * invCost) + round2(dmgLoose * costPerBottle));
+                                        const lineDiscount = i.discountAmount > 0 ? round2(i.discountAmount) : 0;
+                                        const lineTaxPct = i.taxPercent >= 0 && i.taxPercent <= 100 ? i.taxPercent : 0;
+                                        const lineTax = round2((lineDiscount * lineTaxPct) / 100);
+
+                                        receivedCasesSum += recCases;
+                                        receivedLooseSum += recLoose;
+                                        damagedBottlesSum += dmg;
+                                        acceptedCasesSum += accCases;
+                                        acceptedLooseSum += accLoose;
+                                        grossVal = round2(grossVal + lineGross);
+                                        damagedVal = round2(damagedVal + lineDamaged);
+                                        discountVal = round2(discountVal + lineDiscount);
+                                        taxVal = round2(taxVal + lineTax);
+                                    });
+
+                                    const grossDisplay = confirmedRestock ? confirmedRestock.grossAmount : grossVal;
+                                    const damagedValueDisplay = confirmedRestock ? confirmedRestock.damagedValue : damagedVal;
+                                    const discountDisplay = confirmedRestock ? confirmedRestock.companyDiscount : discountVal;
+                                    const taxDisplay = confirmedRestock ? confirmedRestock.taxAmount : taxVal;
+                                    const netDisplay = confirmedRestock
+                                        ? confirmedRestock.netAmount
+                                        : round2(Math.max(0, grossVal - damagedVal - discountVal - taxVal));
+
+                                    return (
+                                        <div className="space-y-1.5 text-xs pt-1 border-t border-border/60 print:mt-3 print:text-sm">
+                                            <div className="flex justify-between">
+                                                <span className="text-muted-foreground font-medium">Products</span>
+                                                <span className="font-bold text-foreground">{totalProductsCount}</span>
+                                            </div>
+                                            <div className="flex justify-between">
+                                                <span className="text-muted-foreground font-medium">Total Received</span>
+                                                <span className="font-semibold text-foreground">
+                                                    {receivedCasesSum} Cases + {receivedLooseSum} Bottles
+                                                </span>
+                                            </div>
+                                            <div className="flex justify-between">
+                                                <span className="text-muted-foreground font-medium">Damaged / Returned</span>
+                                                <span className={clsx("font-bold", damagedBottlesSum > 0 ? "text-amber-700" : "text-muted-foreground")}>
+                                                    {damagedBottlesSum} Bottles
+                                                </span>
+                                            </div>
+                                            <div className="flex justify-between">
+                                                <span className="text-muted-foreground font-medium print:font-bold">Total Accepted</span>
+                                                <span className="font-bold text-teal-700 print:text-black">
+                                                    {acceptedCasesSum} Cases + {acceptedLooseSum} Bottles
+                                                </span>
+                                            </div>
+                                            <div className="flex justify-between pt-1 border-t border-border/50">
+                                                <span className="text-muted-foreground font-medium">Gross Value</span>
+                                                <span className="font-semibold text-foreground">{formatINR(grossDisplay)}</span>
+                                            </div>
+                                            <div className="flex justify-between">
+                                                <span className="text-muted-foreground font-medium">Damaged Bottles Value</span>
+                                                <span className={clsx("font-bold", damagedValueDisplay > 0 ? "text-amber-700" : "text-muted-foreground")}>
+                                                    − {formatINR(damagedValueDisplay)}
+                                                </span>
+                                            </div>
+                                            <div className="flex justify-between">
+                                                <span className="text-muted-foreground font-medium">Company Discount</span>
+                                                <span className={clsx("font-bold", discountDisplay > 0 ? "text-emerald-700" : "text-muted-foreground")}>
+                                                    − {formatINR(discountDisplay)}
+                                                </span>
+                                            </div>
+                                            <div className="flex justify-between">
+                                                <span className="text-muted-foreground font-medium">TAX Amount</span>
+                                                <span className={clsx("font-bold", taxDisplay > 0 ? "text-emerald-700" : "text-muted-foreground")}>
+                                                    − {formatINR(taxDisplay)}
+                                                </span>
+                                            </div>
+                                            <div className="flex justify-between text-sm pt-1 border-t border-border/60 print:mt-2">
+                                                <span className="text-foreground font-bold print:text-lg">Net Restocking Cost</span>
+                                                <span className="font-black text-primary print:text-2xl print:text-black">
+                                                    {formatINR(netDisplay)}
+                                                </span>
+                                            </div>
                                         </div>
-                                        <div className="flex justify-between text-sm mt-1 print:mt-2">
-                                            <span className="text-muted-foreground font-medium print:font-bold print:text-lg">
-                                                Total Price
-                                            </span>
-                                            <span className="font-bold text-foreground print:text-2xl print:font-black">
-                                                {(() => {
-                                                    const items = confirmedRestock
-                                                        ? confirmedRestock.items
-                                                        : cart;
-                                                    let total = 0;
-                                                    items.forEach((i) => {
-                                                        const packs = Math.floor(i.qtyAdded / i.bottlesPerPack);
-                                                        const bottles = i.qtyAdded % i.bottlesPerPack;
-                                                        const invoiceCost = i.invoiceCost || 0;
-                                                        total += (packs * invoiceCost) + (bottles * (invoiceCost / i.bottlesPerPack));
-                                                    });
-                                                    return new Intl.NumberFormat("en-IN", {
-                                                        style: "currency",
-                                                        currency: "INR",
-                                                    }).format(total);
-                                                })()}
-                                            </span>
-                                        </div>
-                                    </>
-                                )}
+                                    );
+                                })()}
 
                                 {/* Success banner after confirmation */}
                                 {confirmedRestock && (
@@ -798,43 +1094,162 @@ export default function AddStockPage() {
                                     }
                                     return (
                                         <div className="space-y-3 print:space-y-0 print:border-t print:border-black">
-                                            {displayItems.map((item, idx) => (
-                                                <div
-                                                    key={idx}
-                                                    className="flex items-center gap-3 bg-white border border-border p-3 rounded-lg shadow-sm print:shadow-none print:border-b print:border-border print:rounded-none print:p-4"
-                                                >
-                                                    <div className="flex-1 min-w-0">
-                                                        <div className="font-medium text-foreground truncate print:text-xl print:font-black">
-                                                            {item.pack} — {item.flavour}
-                                                        </div>
-                                                        <div className="text-xs font-semibold text-teal-600 mt-0.5 print:hidden">
-                                                            +{formatPacksAndBottles(
-                                                                item.qtyAdded,
-                                                                item.bottlesPerPack
+                                            {displayItems.map((item, idx) => {
+                                                const recTotal = item.receivedTotalBottles ?? item.qtyAdded;
+                                                const dmg = item.damagedBottles ?? 0;
+                                                const accTotal = Math.max(0, recTotal - dmg);
+                                                const isDamageInvalid = dmg < 0 || dmg > recTotal || !Number.isInteger(dmg);
+                                                return (
+                                                    <div
+                                                        key={idx}
+                                                        className={clsx(
+                                                            "bg-white border p-3 rounded-lg shadow-sm space-y-2.5 print:shadow-none print:border-b print:border-border print:rounded-none print:p-4",
+                                                            isDamageInvalid ? "border-destructive ring-1 ring-destructive/40" : "border-border"
+                                                        )}
+                                                    >
+                                                        <div className="flex items-start gap-2">
+                                                            <div className="flex-1 min-w-0">
+                                                                <div className="font-semibold text-sm text-foreground break-words print:text-xl print:font-black">
+                                                                    {item.pack} — {item.flavour}
+                                                                </div>
+                                                                <div className="text-[11px] text-muted-foreground mt-0.5 print:hidden">
+                                                                    {item.bottlesPerPack} BPP · Received:{" "}
+                                                                    <span className="font-semibold text-foreground">
+                                                                        {formatPacksAndBottles(recTotal, item.bottlesPerPack, true)} ({recTotal} Btls)
+                                                                    </span>
+                                                                </div>
+                                                            </div>
+                                                            {!confirmedRestock && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => removeFromCart(idx)}
+                                                                    className="p-1 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded transition-colors print:hidden shrink-0"
+                                                                    title="Remove item"
+                                                                >
+                                                                    <Trash2 className="w-4 h-4" />
+                                                                </button>
                                                             )}
                                                         </div>
-                                                    </div>
-                                                    <div className="font-black text-foreground text-lg print:text-3xl">
-                                                        {formatPacksAndBottles(
-                                                            item.qtyAdded,
-                                                            item.bottlesPerPack
+
+                                                        {/* Damaged (Btls), Discount (₹), and TAX (%) */}
+                                                        <div className="space-y-2 pt-2 border-t border-border/60 text-xs print:hidden">
+                                                            {!confirmedRestock ? (
+                                                                <div className="grid grid-cols-3 gap-2">
+                                                                    <div>
+                                                                        <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
+                                                                            Damaged (Btls)
+                                                                        </label>
+                                                                        <input
+                                                                            type="number"
+                                                                            min={0}
+                                                                            max={recTotal}
+                                                                            step={1}
+                                                                            value={dmg}
+                                                                            onChange={(e) => updateCartDamagedBottles(idx, e.target.value)}
+                                                                            onKeyDown={blockNonInteger}
+                                                                            onPaste={(e) => handleIntPaste(e, (val) => updateCartDamagedBottles(idx, val))}
+                                                                            className="w-full px-2 py-1 text-center font-bold text-xs rounded-md border border-border bg-background focus:ring-2 focus:ring-primary outline-none"
+                                                                            aria-label={`Damaged bottles returned to company for ${item.pack} ${item.flavour}`}
+                                                                        />
+                                                                    </div>
+                                                                    <div>
+                                                                        <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
+                                                                            Discount (₹)
+                                                                        </label>
+                                                                        <input
+                                                                            type="number"
+                                                                            min={0}
+                                                                            step="0.01"
+                                                                            placeholder="0"
+                                                                            value={item.discountInput}
+                                                                            onChange={(e) => updateCartDiscount(idx, e.target.value)}
+                                                                            className={clsx(
+                                                                                "w-full px-2 py-1 text-center font-bold text-xs rounded-md border bg-background focus:ring-2 outline-none",
+                                                                                item.discountAmount < 0
+                                                                                    ? "border-destructive focus:ring-destructive/40"
+                                                                                    : "border-border focus:ring-primary"
+                                                                            )}
+                                                                            aria-label={`Company discount in rupees for ${item.pack} ${item.flavour}`}
+                                                                        />
+                                                                    </div>
+                                                                    <div>
+                                                                        <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
+                                                                            TAX (%)
+                                                                        </label>
+                                                                        <input
+                                                                            type="number"
+                                                                            min={0}
+                                                                            max={100}
+                                                                            step="0.01"
+                                                                            placeholder="0"
+                                                                            value={item.taxPercentInput}
+                                                                            onChange={(e) => updateCartTaxPercent(idx, e.target.value)}
+                                                                            className={clsx(
+                                                                                "w-full px-2 py-1 text-center font-bold text-xs rounded-md border bg-background focus:ring-2 outline-none",
+                                                                                item.taxPercent < 0 || item.taxPercent > 100
+                                                                                    ? "border-destructive focus:ring-destructive/40"
+                                                                                    : "border-border focus:ring-primary"
+                                                                            )}
+                                                                            aria-label={`TAX percentage on discount for ${item.pack} ${item.flavour}`}
+                                                                        />
+                                                                    </div>
+                                                                </div>
+                                                            ) : (
+                                                                <div className="flex flex-wrap justify-between gap-2 text-muted-foreground">
+                                                                    <span>
+                                                                        Damaged / Returned: <strong className="text-foreground">{dmg} Btls</strong>
+                                                                    </span>
+                                                                    <span>
+                                                                        Discount: <strong className="text-emerald-700">{formatINR(item.discountAmount || 0)}</strong>
+                                                                    </span>
+                                                                    <span>
+                                                                        TAX ({item.taxPercent || 0}%): <strong className="text-emerald-700">{formatINR(item.taxAmount || 0)}</strong>
+                                                                    </span>
+                                                                </div>
+                                                            )}
+
+                                                            <div className="flex justify-between items-center pt-1">
+                                                                <span className="text-[11px] text-muted-foreground">
+                                                                    {item.taxAmount > 0 ? `TAX Amt: ${formatINR(item.taxAmount)}` : "Accepted:"}
+                                                                </span>
+                                                                <span className="font-bold text-teal-700">
+                                                                    {formatPacksAndBottles(accTotal, item.bottlesPerPack, true)} ({accTotal} Btls)
+                                                                </span>
+                                                            </div>
+                                                        </div>
+
+                                                        {dmg > 0 && !isDamageInvalid && (
+                                                            <div className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1 print:hidden">
+                                                                Returned to Company: {dmg} {dmg === 1 ? "bottle" : "bottles"} (excluded from usable stock)
+                                                            </div>
                                                         )}
+
+                                                        {isDamageInvalid && (
+                                                            <div className="text-[11px] font-semibold text-destructive print:hidden">
+                                                                Damaged bottles cannot exceed received quantity ({recTotal} bottles).
+                                                            </div>
+                                                        )}
+
+                                                        {/* Print-only quantity summary */}
+                                                        <div className="hidden print:flex justify-between text-sm mt-1">
+                                                            <span>Received: {formatPacksAndBottles(recTotal, item.bottlesPerPack)} ({recTotal} Btls)</span>
+                                                            <span>Damaged/Returned: {dmg} Btls</span>
+                                                            <span>Discount: {formatINR(item.discountAmount || 0)}</span>
+                                                            <span className="font-bold">Accepted: {formatPacksAndBottles(accTotal, item.bottlesPerPack)}</span>
+                                                        </div>
                                                     </div>
-                                                    {/* Only show remove when in cart (not confirmed) */}
-                                                    {!confirmedRestock && (
-                                                        <button
-                                                            onClick={() => removeFromCart(idx)}
-                                                            className="p-1 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded transition-colors print:hidden"
-                                                        >
-                                                            <Trash2 className="w-4 h-4" />
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            ))}
+                                                );
+                                            })}
                                         </div>
                                     );
                                 })()}
                             </div>
+
+                            {!confirmedRestock && discountValidationError && (
+                                <div className="px-4 py-2 border-t border-destructive/20 bg-destructive/10 text-[11px] font-semibold text-destructive print:hidden">
+                                    {discountValidationError}
+                                </div>
+                            )}
 
                             {/* ── Print footer signature lines ── */}
                             <div className="hidden print:block mt-12 pt-8 border-t-2 border-black">
@@ -860,6 +1275,7 @@ export default function AddStockPage() {
                                         onClick={() => {
                                             setConfirmedRestock(null);
                                             setCart([]);
+                                            resetIdempotencyKey();
                                             setSelectedPack("");
                                             setSelectedFlavour("");
                                         }}
@@ -871,7 +1287,7 @@ export default function AddStockPage() {
                                 ) : (
                                     <button
                                         onClick={handleConfirmRestock}
-                                        disabled={cart.length === 0 || saving}
+                                        disabled={cart.length === 0 || saving || hasInvalidDamage || Boolean(discountValidationError)}
                                         className="w-full bg-primary hover:bg-primary/90 text-primary-foreground py-3 rounded-xl font-black flex items-center justify-center gap-2 transition-all shadow-md disabled:opacity-40 disabled:cursor-not-allowed text-sm uppercase tracking-widest"
                                     >
                                         {saving ? (

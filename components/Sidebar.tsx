@@ -7,7 +7,7 @@ import { usePathname } from "next/navigation";
 import { 
     Package, Truck, ClipboardCheck, Receipt, LayoutDashboard, LogOut, 
     ShieldAlert, History as HistoryIcon, ChevronLeft, ChevronRight,
-    Gauge, BarChart3, Users
+    Gauge, BarChart3, Users, FileText
 } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
 import clsx from "clsx";
@@ -162,6 +162,12 @@ export function Sidebar({ isCollapsed, setIsCollapsed, isMobile }: { isCollapsed
                                 key="/staff"
                                 item={{ name: "Staff", href: "/staff", icon: Users, section: "admin" }}
                                 isActive={isActive("/staff")}
+                                isCollapsed={isCollapsed}
+                            />
+                            <NavLink
+                                key="/warehouses/invoice-details"
+                                item={{ name: "Invoice Details", href: "/warehouses/invoice-details", icon: FileText, section: "admin" }}
+                                isActive={isActive("/warehouses/invoice-details")}
                                 isCollapsed={isCollapsed}
                             />
                             {/* Admin-only items */}

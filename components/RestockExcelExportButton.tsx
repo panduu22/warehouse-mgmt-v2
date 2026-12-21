@@ -60,11 +60,22 @@ export default function RestockExcelExportButton({ filters, warehouseName }: Res
                     "Time",
                     "Warehouse",
                     "Product Name",
-                    "Cases Restocked",
-                    "Bottles Restocked",
+                    "BPP",
+                    "Received (Bottles)",
+                    "Damaged / Returned (Bottles)",
+                    "Damaged Value (₹)",
+                    "Accepted Cases",
+                    "Accepted Bottles",
+                    "Product Discount (₹)",
+                    "TAX (%)",
+                    "TAX Amount (₹)",
                     "Invoice Cost / Case",
-                    "Product Total Cost",
-                    "Transaction Grand Total",
+                    "Product Net Cost",
+                    "Gross Value",
+                    "Total Damaged Value",
+                    "Total Company Discount",
+                    "Total TAX Amount",
+                    "Net Restocking Cost",
                 ],
             ];
 
@@ -72,10 +83,25 @@ export default function RestockExcelExportButton({ filters, warehouseName }: Res
                 const dateStr = txn.restockDate || "";
                 const timeStr = txn.restockTime || "";
                 const whName = txn.warehouseName || "";
-                const grandTotal = txn.grandTotal ?? 0;
+                const netTotal = txn.netAmount ?? txn.grandTotal ?? 0;
+                const damagedValTotal = txn.damagedValue ?? 0;
+                const discount = txn.companyDiscount ?? 0;
+                const taxTotal = txn.taxAmount ?? 0;
+                const grossTotal = txn.grossAmount ?? (netTotal + damagedValTotal + discount + taxTotal);
 
                 for (let i = 0; i < txn.products.length; i++) {
                     const prod = txn.products[i];
+                    const bpp = prod.bottlesPerPack || 24;
+                    const accCases = prod.casesRestocked ?? 0;
+                    const accLoose = prod.bottlesRestocked ?? 0;
+                    const accTotal = prod.acceptedTotalBottles ?? (accCases * bpp + accLoose);
+                    const dmg = prod.damagedBottles ?? 0;
+                    const recTotal = prod.receivedTotalBottles ?? (accTotal + dmg);
+                    const prodDamagedVal = prod.damagedValue ?? 0;
+                    const prodDiscount = prod.discountAmount ?? 0;
+                    const prodTaxPct = prod.taxPercent ?? 0;
+                    const prodTaxAmt = prod.taxAmount ?? 0;
+
                     const fullProdName = [
                         prod.productNameSnapshot,
                         prod.packSizeSnapshot && !prod.productNameSnapshot?.includes(prod.packSizeSnapshot) ? `(${prod.packSizeSnapshot})` : "",
@@ -90,11 +116,22 @@ export default function RestockExcelExportButton({ filters, warehouseName }: Res
                         timeStr,
                         whName,
                         fullProdName,
-                        prod.casesRestocked ?? 0,
-                        prod.bottlesRestocked ?? 0,
+                        bpp,
+                        recTotal,
+                        dmg,
+                        prodDamagedVal,
+                        accCases,
+                        accLoose,
+                        prodDiscount,
+                        prodTaxPct,
+                        prodTaxAmt,
                         prod.invoiceCostPerCase ?? 0,
                         prod.totalCost ?? 0,
-                        i === 0 ? grandTotal : "", // show grand total on first item row or every row
+                        i === 0 ? grossTotal : "",
+                        i === 0 ? damagedValTotal : "",
+                        i === 0 ? discount : "",
+                        i === 0 ? taxTotal : "",
+                        i === 0 ? netTotal : "",
                     ]);
                 }
             }
@@ -102,7 +139,10 @@ export default function RestockExcelExportButton({ filters, warehouseName }: Res
             const ws = XLSX.utils.aoa_to_sheet(rows);
 
             // Bold headers
-            const headerAddrs = ["A1", "B1", "C1", "D1", "E1", "F1", "G1", "H1", "I1", "J1"];
+            const headerAddrs = [
+                "A1", "B1", "C1", "D1", "E1", "F1", "G1", "H1",
+                "I1", "J1", "K1", "L1", "M1", "N1", "O1", "P1", "Q1", "R1", "S1", "T1", "U1",
+            ];
             headerAddrs.forEach((addr) => {
                 if (ws[addr]) {
                     ws[addr].s = { font: { bold: true } };

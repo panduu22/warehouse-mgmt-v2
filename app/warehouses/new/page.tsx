@@ -40,7 +40,7 @@ export default function NewWarehousePage() {
                 await switchWarehouse(data._id);
             }
             
-            router.push("/dashboard"); 
+            router.push("/warehouses/invoice-details"); 
         } catch (err: any) {
             alert(err.message);
         } finally {

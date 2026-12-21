@@ -375,10 +375,27 @@ export default function RestockHistoryView({ userRole, warehouses, initialWareho
                                             {txn.totalProducts} {txn.totalProducts === 1 ? "item" : "items"}
                                         </td>
                                         <td className="py-3.5 px-4 text-right font-bold text-teal-600 whitespace-nowrap">
-                                            {txn.totalCases}C {txn.totalBottles > 0 ? `+ ${txn.totalBottles}B` : ""}
+                                            <div>
+                                                {txn.totalCases}C {txn.totalBottles > 0 ? `+ ${txn.totalBottles}B` : ""}
+                                            </div>
+                                            {(txn.totalDamagedBottles ?? 0) > 0 && (
+                                                <div className="text-[10px] font-semibold text-amber-700">
+                                                    {txn.totalDamagedBottles}B Damaged{(txn.damagedValue ?? 0) > 0 ? ` (−${formatCurrency(txn.damagedValue)})` : ""}
+                                                </div>
+                                            )}
                                         </td>
                                         <td className="py-3.5 px-4 text-right font-black text-foreground whitespace-nowrap">
-                                            {formatCurrency(txn.grandTotal)}
+                                            <div>{formatCurrency(txn.netAmount ?? txn.grandTotal)}</div>
+                                            {(txn.companyDiscount ?? 0) > 0 && (
+                                                <div className="text-[10px] font-semibold text-emerald-700">
+                                                    Disc: −{formatCurrency(txn.companyDiscount)}
+                                                </div>
+                                            )}
+                                            {(txn.taxAmount ?? 0) > 0 && (
+                                                <div className="text-[10px] font-semibold text-emerald-700">
+                                                    TAX: −{formatCurrency(txn.taxAmount)}
+                                                </div>
+                                            )}
                                         </td>
                                         <td className="py-3.5 px-4 text-right">
                                             <button

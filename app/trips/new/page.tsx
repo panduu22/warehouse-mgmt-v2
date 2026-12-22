@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { useWarehouse } from "@/components/WarehouseContext";
@@ -57,6 +57,8 @@ export default function NewTripPage() {
     const [vehicles, setVehicles] = useState<any[]>([]);
     const [products, setProducts] = useState<any[]>([]);
     const [selectedVehicle, setSelectedVehicle] = useState("");
+    const [addStockTripId, setAddStockTripId] = useState<string | null>(null);
+    const idempotencyKeyRef = useRef<string>("");
     const [manifest, setManifest] = useState<any[]>([]);
     const [mounted, setMounted] = useState(false);
     const [todayLabel, setTodayLabel] = useState(() =>
@@ -103,6 +105,8 @@ export default function NewTripPage() {
     // Initial data fetch
     useEffect(() => {
         setSelectedVehicle("");
+        setAddStockTripId(null);
+        idempotencyKeyRef.current = "";
         setManifest([]);
         setSelectedPack("");
         setSelectedFlavour("");
@@ -111,9 +115,12 @@ export default function NewTripPage() {
         setProducts([]);
         setPackGroups([]);
 
-        fetch("/api/vehicles").then(r => r.json()).then(setVehicles).catch(console.error);
+        fetch("/api/vehicles", { cache: "no-store" })
+            .then(r => r.json())
+            .then(setVehicles)
+            .catch(console.error);
 
-        fetch("/api/products")
+        fetch("/api/products", { cache: "no-store" })
             .then(r => r.json())
             .then((data: any[]) => {
                 setProducts(data);
@@ -198,20 +205,58 @@ export default function NewTripPage() {
 
     const removeFromManifest = (idx: number) => setManifest(manifest.filter((_, i) => i !== idx));
 
+    const startAddStock = (v: any, tripIdOverride?: string) => {
+        const tripId = tripIdOverride || v?.activeLoad?.activeTripId || v?.activeTripId;
+        if (!tripId) return;
+        setAddStockTripId(tripId);
+        setSelectedVehicle(v._id);
+        setManifest([]);
+        idempotencyKeyRef.current =
+            typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+                ? crypto.randomUUID()
+                : `add-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    };
+
+    const cancelAddStock = () => {
+        setAddStockTripId(null);
+        setSelectedVehicle("");
+        setManifest([]);
+        idempotencyKeyRef.current = "";
+    };
+
     const handleSubmit = async () => {
         if (!selectedVehicle) return alert("Select a vehicle");
         if (manifest.length === 0) return alert("Add items to load");
         setSaving(true);
         try {
-            const res = await fetch("/api/trips", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    vehicleId: selectedVehicle,
-                    items: manifest.map(m => ({ productId: m.productId, qtyLoaded: m.qtyLoaded })),
-                }),
-            });
-            if (!res.ok) throw new Error((await res.json()).error || "Failed");
+            if (addStockTripId) {
+                if (!idempotencyKeyRef.current) {
+                    idempotencyKeyRef.current =
+                        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+                            ? crypto.randomUUID()
+                            : `add-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+                }
+                const res = await fetch(`/api/trips/${encodeURIComponent(addStockTripId)}/add-stock`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        items: manifest.map(m => ({ productId: m.productId, qtyLoaded: m.qtyLoaded })),
+                        idempotencyKey: idempotencyKeyRef.current,
+                    }),
+                });
+                if (!res.ok) throw new Error((await res.json()).error || "Failed");
+                idempotencyKeyRef.current = "";
+            } else {
+                const res = await fetch("/api/trips", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        vehicleId: selectedVehicle,
+                        items: manifest.map(m => ({ productId: m.productId, qtyLoaded: m.qtyLoaded })),
+                    }),
+                });
+                if (!res.ok) throw new Error((await res.json()).error || "Failed");
+            }
             router.push("/trips");
             router.refresh();
         } catch (err: any) {
@@ -263,10 +308,25 @@ export default function NewTripPage() {
                         <ArrowLeft className="w-5 h-5" />
                     </Link>
                     <div>
-                        <h1 className="text-2xl font-bold text-foreground tracking-tight">Load Vehicle</h1>
-                        <p className="text-sm text-muted-foreground mt-1">Create a new trip manifest</p>
+                        <h1 className="text-2xl font-bold text-foreground tracking-tight">
+                            {addStockTripId ? "Add Stock to Active Trip" : "Load Vehicle"}
+                        </h1>
+                        <p className="text-sm text-muted-foreground mt-1">
+                            {addStockTripId
+                                ? `Adding stock to active trip for ${activeVehicle?.number || "Busy Vehicle"}`
+                                : "Create a new trip manifest"}
+                        </p>
                     </div>
                 </div>
+                {addStockTripId && (
+                    <button
+                        type="button"
+                        onClick={cancelAddStock}
+                        className="px-4 py-2 rounded-xl text-xs font-bold border border-border bg-muted/50 hover:bg-muted text-foreground transition-colors"
+                    >
+                        Cancel Add Stock
+                    </button>
+                )}
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -286,36 +346,72 @@ export default function NewTripPage() {
                             </span>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            {vehicles.map((v: any) => (
-                                <button
-                                    key={v._id}
-                                    onClick={() => setSelectedVehicle(v._id)}
-                                    disabled={v.status !== "AVAILABLE"}
-                                    className={clsx("p-4 rounded-xl border text-left transition-all duration-200", {
-                                        "border-primary bg-primary/5 ring-1 ring-primary shadow-sm": selectedVehicle === v._id,
-                                        "border-border hover:border-primary/40 bg-card hover:bg-muted/30": selectedVehicle !== v._id && v.status === "AVAILABLE",
-                                        "opacity-50 cursor-not-allowed bg-muted/50 border-border": v.status !== "AVAILABLE",
-                                    })}
-                                >
-                                    <div className="flex justify-between items-start mb-1">
-                                        <div className="font-bold text-foreground text-lg">{v.number}</div>
-                                        {v.status !== "AVAILABLE" && <span className="badge badge-amber">Busy</span>}
-                                    </div>
-                                    <div className="text-sm text-muted-foreground flex items-center gap-1.5 font-medium">
-                                        <Truck className="w-3.5 h-3.5" /> {v.driverName}
-                                    </div>
-                                    {v.status !== "AVAILABLE" && (
-                                        <div className="mt-2.5 pt-2.5 border-t border-border/60 space-y-1 text-xs">
-                                            <div className="text-muted-foreground font-medium">
-                                                Loaded: <span className="font-bold text-foreground">{formatCasesLoaded(v.activeLoad)}</span>
+                            {vehicles.map((v: any) => {
+                                const isBusy = v.status !== "AVAILABLE";
+                                const activeTripId = v.activeLoad?.activeTripId || v.activeTripId;
+                                const canAddStock = isBusy && Boolean(v.activeLoad?.hasActiveTrip && activeTripId);
+                                const isAddingToThis = addStockTripId !== null && selectedVehicle === v._id;
+                                return (
+                                    <div
+                                        key={v._id}
+                                        onClick={() => {
+                                            if (!isBusy) {
+                                                setAddStockTripId(null);
+                                                setSelectedVehicle(v._id);
+                                            }
+                                        }}
+                                        className={clsx("p-4 rounded-xl border text-left transition-all duration-200", {
+                                            "border-primary bg-primary/5 ring-1 ring-primary shadow-sm":
+                                                (selectedVehicle === v._id && !isBusy) || isAddingToThis,
+                                            "border-border hover:border-primary/40 bg-card hover:bg-muted/30 cursor-pointer":
+                                                selectedVehicle !== v._id && !isBusy,
+                                            "bg-muted/50 border-border": isBusy && !isAddingToThis,
+                                        })}
+                                    >
+                                        <div className="flex justify-between items-start gap-2 mb-1">
+                                            <div className={clsx("font-bold text-foreground text-lg", isBusy && !isAddingToThis && "opacity-60")}>
+                                                {v.number}
                                             </div>
-                                            <div className="text-muted-foreground font-medium">
-                                                Expected Sales: <span className="font-bold text-foreground">₹{(v.activeLoad?.expectedSales ?? 0).toLocaleString("en-IN")}</span>
-                                            </div>
+                                            {isBusy && (
+                                                <div className="flex items-center gap-1.5 shrink-0">
+                                                    <span className="badge badge-amber">Busy</span>
+                                                    {canAddStock && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                startAddStock(v, activeTripId);
+                                                            }}
+                                                            className={clsx(
+                                                                "inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-all shadow-sm cursor-pointer whitespace-nowrap",
+                                                                isAddingToThis
+                                                                    ? "bg-emerald-600 text-white"
+                                                                    : "bg-primary text-primary-foreground hover:bg-primary/90"
+                                                            )}
+                                                        >
+                                                            <Plus className="w-3.5 h-3.5" />
+                                                            {isAddingToThis ? "Adding Stock" : "Add Stock"}
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            )}
                                         </div>
-                                    )}
-                                </button>
-                            ))}
+                                        <div className={clsx("text-sm text-muted-foreground flex items-center gap-1.5 font-medium", isBusy && !isAddingToThis && "opacity-60")}>
+                                            <Truck className="w-3.5 h-3.5" /> {v.driverName}
+                                        </div>
+                                        {isBusy && (
+                                            <div className="mt-2.5 pt-2.5 border-t border-border/60 space-y-1 text-xs">
+                                                <div className="text-muted-foreground font-medium">
+                                                    Loaded: <span className="font-bold text-foreground">{formatCasesLoaded(v.activeLoad)}</span>
+                                                </div>
+                                                <div className="text-muted-foreground font-medium">
+                                                    Expected Sales: <span className="font-bold text-foreground">₹{(v.activeLoad?.expectedSales ?? 0).toLocaleString("en-IN")}</span>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })}
                         </div>
                     </div>
 
@@ -552,7 +648,7 @@ export default function NewTripPage() {
                                 className="w-full h-11 bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl font-bold flex items-center justify-center gap-2 transition-all shadow-sm active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none"
                             >
                                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                                Confirm Vehicle Load
+                                {addStockTripId ? "Confirm Add Stock" : "Confirm Vehicle Load"}
                             </button>
                         </div>
                     </div>

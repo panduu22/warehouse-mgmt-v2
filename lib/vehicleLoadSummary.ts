@@ -2,6 +2,7 @@ import { parsePack, toPacksAndBottles } from "@/lib/stock-utils";
 
 export interface ActiveLoadSummary {
     hasActiveTrip: boolean;
+    activeTripId?: string;
     casesLoaded: number;
     looseBottles: number;
     totalBottles: number;
@@ -63,6 +64,7 @@ export function calculateActiveTripLoadSummary(trip: any): ActiveLoadSummary {
 
     return {
         hasActiveTrip: true,
+        activeTripId: trip._id ? trip._id.toString() : undefined,
         casesLoaded,
         looseBottles,
         totalBottles,

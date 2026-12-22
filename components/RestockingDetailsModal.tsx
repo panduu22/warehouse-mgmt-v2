@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Search, Download, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Printer } from "lucide-react";
 import { DrillDownModal } from "./DrillDownModal";
 import { exportCsv } from "@/lib/capacitorExport";
+import { triggerPrint } from "@/lib/printWithFont";
 import clsx from "clsx";
 
 interface RestockItem {
@@ -144,7 +145,9 @@ export function RestockingDetailsModal({ open, onClose, warehouseId, from, to, c
         } catch { /* silent */ }
     };
 
-    const handlePrint = () => window.print();
+    const handlePrint = () => {
+        void triggerPrint();
+    };
 
     const controls = (
         <div className="flex flex-wrap items-center gap-2">

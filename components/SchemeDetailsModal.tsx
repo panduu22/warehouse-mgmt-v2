@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Search, Download, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Printer } from "lucide-react";
 import { DrillDownModal } from "./DrillDownModal";
 import { exportCsv } from "@/lib/capacitorExport";
+import { triggerPrint } from "@/lib/printWithFont";
 import clsx from "clsx";
 
 interface SchemeItem {
@@ -158,7 +159,7 @@ export function SchemeDetailsModal({ open, onClose, warehouseId, from, to, cardT
                 <Download className="w-3.5 h-3.5" /> Export CSV
             </button>
             <button
-                onClick={() => window.print()}
+                onClick={() => void triggerPrint()}
                 className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border border-border hover:bg-muted transition-colors text-muted-foreground hover:text-foreground print:hidden"
             >
                 <Printer className="w-3.5 h-3.5" /> Print

@@ -19,6 +19,7 @@ import {
 import clsx from "clsx";
 import { parsePack, formatPacksAndBottles, PRODUCT_SORT_ORDER } from "@/lib/stock-utils";
 import { formatIST } from "@/lib/dateUtils";
+import { triggerPrint } from "@/lib/printWithFont";
 
 // ─── Pack ordering ─────────────────────────────────────────────────────────────
 const PACK_ORDER = [
@@ -943,7 +944,7 @@ export default function AddStockPage() {
                                     </h2>
                                     {(cart.length > 0 || confirmedRestock) && (
                                         <button
-                                            onClick={() => window.print()}
+                                            onClick={() => void triggerPrint()}
                                             className="p-2 hover:bg-white rounded-lg text-muted-foreground hover:text-primary transition-all border border-transparent hover:border-border print:hidden"
                                             title="Print Receipt"
                                         >

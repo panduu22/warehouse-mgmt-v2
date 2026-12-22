@@ -57,6 +57,7 @@ export const viewport = {
 import { Toaster } from "sonner";
 import { InstallPrompt } from "@/components/InstallPrompt";
 import { CapacitorInitializer } from "@/components/CapacitorInitializer";
+import { PrintFontLoader } from "@/components/PrintFontLoader";
 
 export default function RootLayout({
   children,
@@ -73,6 +74,7 @@ export default function RootLayout({
           <Toaster position="top-right" richColors />
           <InstallPrompt />
           <CapacitorInitializer />
+          <PrintFontLoader />
         </Providers>
       </body>
     </html>

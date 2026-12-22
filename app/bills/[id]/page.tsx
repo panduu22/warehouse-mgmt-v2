@@ -7,6 +7,7 @@ import { formatPacksAndBottles, parsePack } from "@/lib/stock-utils";
 import { formatIST } from "@/lib/dateUtils";
 // Note: Client Component cannot import dbConnect directly if we were calling it? 
 import { useWarehouse } from "@/components/WarehouseContext";
+import { triggerPrint } from "@/lib/printWithFont";
 
 export default function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
     const { id } = use(params);
@@ -130,7 +131,7 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
                         <ArrowLeft className="w-5 h-5" /> Back
                     </Link>
                     <button
-                        onClick={() => window.print()}
+                        onClick={() => void triggerPrint()}
                         className="bg-gray-900 text-white px-4 py-2 rounded-lg flex items-center gap-2 hover:bg-black transition-colors"
                     >
                         <Printer className="w-4 h-4" /> Print Invoice
@@ -477,8 +478,8 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
                 <hr className="receipt-sep" />
 
                 {/* Footer */}
-                <div className="text-center space-y-1 font-mono">
-                    <div style={{ fontFamily: "cursive", fontSize: "20px", fontWeight: "bold" }}>Thank You!</div>
+                <div className="text-center space-y-1">
+                    <div style={{ fontSize: "20px", fontWeight: "bold" }}>Thank You!</div>
                     <div className="text-[11px] font-bold">Visit Again</div>
                     <div className="text-[11px] tracking-[0.3em]">★★★</div>
                 </div>

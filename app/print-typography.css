@@ -1,0 +1,50 @@
+/* ═══════════════════════════════════════════════════════════════
+   GLOBAL PRINT TYPOGRAPHY — AdithyaPrintSerif (Libre Baskerville)
+   Bundled locally in /public/fonts/ and applied uniformly to every
+   printable view, thermal receipt, and A4/A5/PDF document.
+   ═══════════════════════════════════════════════════════════════ */
+
+@font-face {
+  font-family: 'AdithyaPrintSerif';
+  src: url('/fonts/libre-baskerville-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'AdithyaPrintSerif';
+  src: url('/fonts/libre-baskerville-600.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'AdithyaPrintSerif';
+  src: url('/fonts/libre-baskerville-700.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@media print {
+  :root,
+  html,
+  body,
+  body *,
+  #thermal-print-root,
+  #thermal-print-root *,
+  #load-vehicle-print-root,
+  #load-vehicle-print-root *,
+  #restock-details-print-root,
+  #restock-details-print-root * {
+    font-family: 'AdithyaPrintSerif', Georgia, 'Times New Roman', serif !important;
+  }
+
+  #thermal-print-root table,
+  #load-vehicle-print-root table,
+  #restock-details-print-root table {
+    font-variant-numeric: tabular-nums;
+  }
+}

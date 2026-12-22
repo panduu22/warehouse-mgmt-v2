@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { Printer, Calendar, Clock, Warehouse, User } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { formatPacksAndBottles } from "@/lib/stock-utils";
+import { triggerPrint } from "@/lib/printWithFont";
 
 export interface RestockProductDetail {
     productId: string;
@@ -137,7 +138,7 @@ export default function RestockTransactionDetailsModal({ transaction, open, onCl
         setIsPrinting(true);
         requestAnimationFrame(() => {
             requestAnimationFrame(() => {
-                window.print();
+                void triggerPrint();
             });
         });
     };
@@ -474,7 +475,7 @@ export default function RestockTransactionDetailsModal({ transaction, open, onCl
                             </div>
                             <div style={{ textAlign: "right", fontSize: "12px" }}>
                                 <div style={{ fontWeight: 700 }}>Transaction ID</div>
-                                <div style={{ fontFamily: "monospace", fontSize: "13px", fontWeight: 800 }}>
+                                <div style={{ fontSize: "13px", fontWeight: 800 }}>
                                     {transaction.transactionId}
                                 </div>
                             </div>

@@ -9,6 +9,7 @@ import { RestockingDetailsModal } from '@/components/RestockingDetailsModal';
 import { SchemeDetailsModal } from '@/components/SchemeDetailsModal';
 import { PaymentDetailsModal } from '@/components/PaymentDetailsModal';
 import clsx from 'clsx';
+import { triggerPrint } from '@/lib/printWithFont';
 
 type PrintReport = {
   title: string;
@@ -54,8 +55,7 @@ export default function DailyAccountsPage() {
   React.useEffect(() => {
     if (activePrintReport) {
       const timer = setTimeout(() => {
-        window.print();
-        setActivePrintReport(null);
+        void triggerPrint().then(() => setActivePrintReport(null));
       }, 500);
       return () => clearTimeout(timer);
     }

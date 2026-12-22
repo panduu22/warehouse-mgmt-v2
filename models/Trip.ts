@@ -20,6 +20,7 @@ export interface ITripItem {
 export interface ITrip extends Document {
     vehicleId: mongoose.Types.ObjectId;
     loadedItems: ITripItem[];
+    appliedLoadingKeys?: string[];
     status: "LOADED" | "RETURNED" | "VERIFIED";
     startTime: Date;
     endTime?: Date;
@@ -59,6 +60,7 @@ const TripSchema: Schema<ITrip> = new Schema(
     {
         vehicleId: { type: Schema.Types.ObjectId, ref: "Vehicle", required: true },
         loadedItems: [TripItemSchema],
+        appliedLoadingKeys: { type: [String], default: [] },
         status: {
             type: String,
             enum: ["LOADED", "RETURNED", "VERIFIED"],

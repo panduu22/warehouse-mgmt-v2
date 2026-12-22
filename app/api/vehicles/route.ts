@@ -98,7 +98,11 @@ export async function GET() {
             for (const trip of activeTrips as any[]) {
                 const vid = trip.vehicleId?.toString();
                 if (!vid || activeLoadByVehicle.has(vid)) continue;
-                activeLoadByVehicle.set(vid, calculateActiveTripLoadSummary(trip));
+                const summary = calculateActiveTripLoadSummary(trip);
+                activeLoadByVehicle.set(vid, {
+                    ...summary,
+                    activeTripId: summary.activeTripId || trip._id?.toString(),
+                });
             }
         }
 
@@ -106,12 +110,13 @@ export async function GET() {
             if (v.status === "AVAILABLE") return v;
             const activeLoad = activeLoadByVehicle.get(v._id.toString()) ?? {
                 hasActiveTrip: false,
+                activeTripId: undefined,
                 casesLoaded: 0,
                 looseBottles: 0,
                 totalBottles: 0,
                 expectedSales: 0,
             };
-            return { ...v, activeLoad };
+            return { ...v, activeTripId: activeLoad.activeTripId, activeLoad };
         });
 
         return NextResponse.json(enrichedVehicles);

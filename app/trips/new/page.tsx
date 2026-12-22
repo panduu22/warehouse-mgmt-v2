@@ -9,6 +9,7 @@ import Link from "next/link";
 import clsx from "clsx";
 import { formatPacksAndBottles, PRODUCT_SORT_ORDER } from "@/lib/stock-utils";
 import { formatIST } from "@/lib/dateUtils";
+import { triggerPrint } from "@/lib/printWithFont";
 
 // Canonical pack order as requested
 const PACK_ORDER = [
@@ -222,22 +223,32 @@ export default function NewTripPage() {
 
     const activeVehicle = vehicles.find((v: any) => v._id === selectedVehicle) as any;
 
+    const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+    const formatCurrency = (n: number) =>
+        new Intl.NumberFormat("en-IN", {
+            style: "currency",
+            currency: "INR",
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+        }).format(n);
+
     const totalLoadedSummary = manifest.reduce(
         (acc, item) => {
             const bpp = item.bottlesPerPack || 1;
             const qty = Number(item.qtyLoaded || 0);
+            const rowPrice = round2((Number(item.price) || 0) * (qty / bpp));
             acc.cases += Math.floor(qty / bpp);
             acc.looseBottles += qty % bpp;
-            acc.totalBottles += qty;
+            acc.totalNetAmount = round2(acc.totalNetAmount + rowPrice);
             return acc;
         },
-        { cases: 0, looseBottles: 0, totalBottles: 0 }
+        { cases: 0, looseBottles: 0, totalNetAmount: 0 }
     );
 
     const handlePrint = () => {
         if (manifest.length === 0) return;
         requestAnimationFrame(() => {
-            window.print();
+            void triggerPrint();
         });
     };
 
@@ -568,20 +579,20 @@ export default function NewTripPage() {
                                 <div><strong>Driver Name:</strong> {activeVehicle.driverName}</div>
                             )}
                             <div>
-                                <strong>Total Loaded Cases:</strong>{" "}
+                                <strong>Total Cases:</strong>{" "}
                                 {totalLoadedSummary.looseBottles > 0
                                     ? `${totalLoadedSummary.cases} Cases + ${totalLoadedSummary.looseBottles} Btls`
                                     : `${totalLoadedSummary.cases} Cases`}
                             </div>
-                            <div><strong>Total Loaded Bottles:</strong> {totalLoadedSummary.totalBottles}</div>
                         </div>
 
-                        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px", marginBottom: "16px" }}>
+                        <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", fontSize: "12.5px", marginBottom: "16px" }}>
                             <thead>
                                 <tr>
-                                    <th style={{ border: "1px solid #000", padding: "8px 10px", textAlign: "left", fontWeight: 700, backgroundColor: "#f3f4f6" }}>PACK</th>
-                                    <th style={{ border: "1px solid #000", padding: "8px 10px", textAlign: "left", fontWeight: 700, backgroundColor: "#f3f4f6" }}>FLAVOUR</th>
-                                    <th style={{ border: "1px solid #000", padding: "8px 10px", textAlign: "right", fontWeight: 700, backgroundColor: "#f3f4f6" }}>NO. OF CASES</th>
+                                    <th style={{ border: "1px solid #000", padding: "8px 8px", textAlign: "left", fontWeight: 700, backgroundColor: "#f3f4f6", width: "22%" }}>PACK</th>
+                                    <th style={{ border: "1px solid #000", padding: "8px 8px", textAlign: "left", fontWeight: 700, backgroundColor: "#f3f4f6", width: "36%" }}>FLAVOUR</th>
+                                    <th style={{ border: "1px solid #000", padding: "8px 8px", textAlign: "right", fontWeight: 700, backgroundColor: "#f3f4f6", width: "20%" }}>NO. OF CASES</th>
+                                    <th style={{ border: "1px solid #000", padding: "8px 8px", textAlign: "right", fontWeight: 700, backgroundColor: "#f3f4f6", width: "22%" }}>PRICE</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -591,25 +602,29 @@ export default function NewTripPage() {
                                     const cases = Math.floor(qty / bpp);
                                     const loose = qty % bpp;
                                     const casesDisplay = loose > 0 ? `${cases} (+${loose} Btls)` : `${cases}`;
+                                    const rowPrice = round2((Number(item.price) || 0) * (qty / bpp));
                                     return (
                                         <tr key={`${item.productId}-${idx}`} style={{ breakInside: "avoid" }}>
-                                            <td style={{ border: "1px solid #000", padding: "7px 10px" }}>{item.pack}</td>
-                                            <td style={{ border: "1px solid #000", padding: "7px 10px" }}>{item.flavour}</td>
-                                            <td style={{ border: "1px solid #000", padding: "7px 10px", textAlign: "right", fontWeight: 700 }}>{casesDisplay}</td>
+                                            <td style={{ border: "1px solid #000", padding: "7px 8px", wordBreak: "break-word", verticalAlign: "top" }}>{item.pack}</td>
+                                            <td style={{ border: "1px solid #000", padding: "7px 8px", wordBreak: "break-word", verticalAlign: "top" }}>{item.flavour}</td>
+                                            <td style={{ border: "1px solid #000", padding: "7px 8px", textAlign: "right", fontWeight: 700, verticalAlign: "top", whiteSpace: "nowrap" }}>{casesDisplay}</td>
+                                            <td style={{ border: "1px solid #000", padding: "7px 8px", textAlign: "right", fontWeight: 700, verticalAlign: "top", whiteSpace: "nowrap" }}>{formatCurrency(rowPrice)}</td>
                                         </tr>
                                     );
                                 })}
                             </tbody>
                         </table>
 
-                        <div style={{ borderTop: "2px solid #000", paddingTop: "10px", display: "flex", justifyContent: "space-between", fontSize: "13px", fontWeight: 700 }}>
+                        <div style={{ borderTop: "2px solid #000", paddingTop: "10px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "16px", fontSize: "13px", fontWeight: 700 }}>
                             <span>
-                                Total Cases:{" "}
+                                TOTAL CASES:{" "}
                                 {totalLoadedSummary.looseBottles > 0
                                     ? `${totalLoadedSummary.cases} Cases + ${totalLoadedSummary.looseBottles} Btls`
                                     : `${totalLoadedSummary.cases}`}
                             </span>
-                            <span>Total Bottles: {totalLoadedSummary.totalBottles}</span>
+                            <span style={{ fontSize: "14px", fontWeight: 800 }}>
+                                TOTAL NET AMOUNT: {formatCurrency(totalLoadedSummary.totalNetAmount)}
+                            </span>
                         </div>
 
                         <div style={{ display: "flex", justifyContent: "space-between", marginTop: "48px", paddingTop: "8px", fontSize: "12px", fontWeight: 700 }}>

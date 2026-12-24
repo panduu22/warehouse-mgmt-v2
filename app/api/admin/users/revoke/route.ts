@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import dbConnect from "@/lib/mongodb";
 import User from "@/models/User";
+import Warehouse from "@/models/Warehouse";
 import AccessRequest from "@/models/AccessRequest";
 
 export async function DELETE(req: Request) {
@@ -45,7 +46,18 @@ export async function DELETE(req: Request) {
             }
         }
 
+        // Clear warehouseAdminOf if it points to the revoked warehouse
+        if (user.warehouseAdminOf && user.warehouseAdminOf.toString() === warehouseId) {
+            user.warehouseAdminOf = undefined;
+        }
+
         await user.save();
+
+        // Clear stale adminId on the warehouse if this user was its admin
+        await Warehouse.updateOne(
+            { _id: warehouseId, adminId: user._id },
+            { $unset: { adminId: "" } }
+        );
 
         // Also proactively mark any APPROVED requests for this warehouse as REVOKED
         await AccessRequest.updateMany(

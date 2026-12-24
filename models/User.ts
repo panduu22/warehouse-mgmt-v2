@@ -11,6 +11,7 @@ export interface IUser extends Document {
         warehouseId: mongoose.Types.ObjectId;
         grantedAt?: Date;
         expiresAt?: Date;
+        validityDays?: number;
     }[];
     password?: string;
     mustChangePassword: boolean;
@@ -34,7 +35,8 @@ const UserSchema: Schema<IUser> = new Schema(
         assignedWarehouses: [{
             warehouseId: { type: Schema.Types.ObjectId, ref: "Warehouse", required: true },
             grantedAt: { type: Date },
-            expiresAt: { type: Date }
+            expiresAt: { type: Date },
+            validityDays: { type: Number }
         }],
         password: { type: String },
         mustChangePassword: { type: Boolean, default: true },

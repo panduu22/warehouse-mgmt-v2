@@ -18,10 +18,25 @@ export async function POST(req: Request) {
     }
 
     try {
-        const { emails, warehouseId, role: assignedRole, password } = await req.json();
+        const { emails, warehouseId, role: assignedRole, password, validityDays } = await req.json();
 
         if (!emails || !Array.isArray(emails) || !warehouseId) {
             return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+        }
+
+        // Validate optional validityDays (only 30 or 365 allowed; default 365)
+        const hasExplicitValidity =
+            validityDays !== undefined && validityDays !== null && validityDays !== "";
+        let resolvedValidityDays: 30 | 365 = 365;
+        if (hasExplicitValidity) {
+            const parsedDays = Number(validityDays);
+            if (parsedDays !== 30 && parsedDays !== 365) {
+                return NextResponse.json(
+                    { error: "Invalid access validity. Allowed values are 30 or 365 days." },
+                    { status: 400 }
+                );
+            }
+            resolvedValidityDays = parsedDays;
         }
 
         // ─── WAREHOUSE ADMIN guards ────────────────────────────────────────────
@@ -60,12 +75,27 @@ export async function POST(req: Request) {
                 : "STAFF";
 
         // ─── WAREHOUSE_ADMIN assignment constraints (SUPER_ADMIN only) ─────────
+        const now = new Date();
+        const isActiveAssignment = (w: any) =>
+            !w?.expiresAt || new Date(w.expiresAt) > now;
+        const hasActiveWarehouse = (u: any, specificWarehouseId?: string) =>
+            u?.isActive !== false &&
+            (u?.assignedWarehouses ?? []).some(
+                (w: any) =>
+                    isActiveAssignment(w) &&
+                    (!specificWarehouseId ||
+                        w.warehouseId?.toString() === specificWarehouseId)
+            );
+
         if (targetRole === "WAREHOUSE_ADMIN") {
-            // One warehouse can have only one Warehouse Admin
-            const existingAdmin = await User.findOne({
+            // One warehouse can have only one ACTIVE Warehouse Admin
+            const candidateAdmins = await User.find({
                 role: "WAREHOUSE_ADMIN",
-                "assignedWarehouses.warehouseId": warehouseId
+                "assignedWarehouses.warehouseId": warehouseId,
             });
+            const existingAdmin = candidateAdmins.find((u) =>
+                hasActiveWarehouse(u, warehouseId)
+            );
             if (existingAdmin) {
                 return NextResponse.json(
                     { error: "❌ This warehouse already has a Warehouse Admin assigned." },
@@ -73,11 +103,11 @@ export async function POST(req: Request) {
                 );
             }
 
-            // Each email being assigned must not already be a Warehouse Admin elsewhere
+            // Each email being assigned must not already have an ACTIVE Warehouse Admin assignment
             for (let email of emails) {
                 email = email.trim().toLowerCase();
                 const existingUser = await User.findOne({ email, role: "WAREHOUSE_ADMIN" });
-                if (existingUser) {
+                if (existingUser && hasActiveWarehouse(existingUser)) {
                     return NextResponse.json(
                         { error: `❌ ${email} is already assigned as a Warehouse Admin.` },
                         { status: 409 }
@@ -87,8 +117,7 @@ export async function POST(req: Request) {
         }
 
         const grantedAt = new Date();
-        const expiresAt = new Date(grantedAt);
-        expiresAt.setDate(expiresAt.getDate() + 365);
+        const expiresAt = new Date(grantedAt.getTime() + resolvedValidityDays * 24 * 60 * 60 * 1000);
 
         const updatedUsers = [];
         const salt = bcrypt.genSaltSync(10);
@@ -124,6 +153,7 @@ export async function POST(req: Request) {
                 warehouseId,
                 grantedAt,
                 expiresAt,
+                validityDays: resolvedValidityDays,
             }] as any;
 
             user.activeWarehouseId = warehouseId;
@@ -131,8 +161,22 @@ export async function POST(req: Request) {
             if (targetRole === "WAREHOUSE_ADMIN") {
                 // Track which warehouse this admin manages
                 user.warehouseAdminOf = warehouseId;
+                // Clear any stale adminId on other warehouses from previously revoked assignments
+                await Warehouse.updateMany(
+                    { _id: { $ne: warehouseId }, adminId: user._id },
+                    { $unset: { adminId: "" } }
+                );
                 // Also update the Warehouse's adminId reference
-                await Warehouse.findByIdAndUpdate(warehouseId, { adminId: user._id });
+                await Warehouse.findByIdAndUpdate(warehouseId, {
+                    adminId: user._id,
+                    ...(hasExplicitValidity || callerRole === "SUPER_ADMIN"
+                        ? { accessValidityDays: resolvedValidityDays }
+                        : {}),
+                });
+            } else if (hasExplicitValidity || callerRole === "SUPER_ADMIN") {
+                await Warehouse.findByIdAndUpdate(warehouseId, {
+                    accessValidityDays: resolvedValidityDays,
+                });
             }
 
             await user.save();
@@ -147,11 +191,19 @@ export async function POST(req: Request) {
             userId: (session.user as any).id,
             warehouseId: activeWarehouseId,
             action: "ASSIGN_WAREHOUSE",
-            details: `Assigned ${updatedUsers.length} user(s) as ${targetRole} to ${warehouse.name}.`,
+            details: `Assigned ${updatedUsers.length} user(s) as ${targetRole} to ${warehouse.name} (${resolvedValidityDays} days, expires ${expiresAt.toISOString()}).`,
             targetModel: "Warehouse",
         });
 
-        return NextResponse.json({ success: true, updatedCount: updatedUsers.length });
+        return NextResponse.json({
+            success: true,
+            updatedCount: updatedUsers.length,
+            emails: updatedUsers.map((u) => u.email),
+            warehouseName: warehouse.name,
+            role: targetRole,
+            validityDays: resolvedValidityDays,
+            expiresAt: expiresAt.toISOString(),
+        });
     } catch (error) {
         console.error("Error assigning warehouses:", error);
         return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });

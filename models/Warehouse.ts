@@ -9,6 +9,7 @@ export interface IWarehouse extends Document {
     invoiceDetailsSavedAt?: Date;
     invoiceDetailsSavedBy?: mongoose.Types.ObjectId;
     isMain: boolean;
+    accessValidityDays?: number;
     createdBy: mongoose.Types.ObjectId;
     adminId?: mongoose.Types.ObjectId;
     createdAt: Date;
@@ -25,6 +26,7 @@ const WarehouseSchema: Schema<IWarehouse> = new Schema(
         invoiceDetailsSavedAt: { type: Date },
         invoiceDetailsSavedBy: { type: Schema.Types.ObjectId, ref: "User" },
         isMain: { type: Boolean, default: false },
+        accessValidityDays: { type: Number },
         createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
         // Optional reference to the Warehouse Admin
         adminId: { type: Schema.Types.ObjectId, ref: "User", required: false },

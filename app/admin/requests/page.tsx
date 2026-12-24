@@ -52,9 +52,16 @@ export default function AdminRequestsPage() {
   const [selectedWarehouseId, setSelectedWarehouseId] = useState<string>("");
   const [selectedRole, setSelectedRole] = useState<"WAREHOUSE_ADMIN" | "STAFF">("STAFF");
   const [emailsInput, setEmailsInput] = useState<string>("");
-  const [durationDays, setDurationDays] = useState<number>(365);
+  const [durationDays, setDurationDays] = useState<30 | 365>(365);
   const [assigning, setAssigning] = useState(false);
   const [assignError, setAssignError] = useState<string>("");
+  const [assignSuccess, setAssignSuccess] = useState<{
+    emails: string[];
+    warehouseName: string;
+    role: string;
+    validityDays: number;
+    expiresAt: string;
+  } | null>(null);
 
   // Directory selected warehouse state
   const [selectedDirWarehouseId, setSelectedDirWarehouseId] = useState<string>("");
@@ -100,6 +107,7 @@ export default function AdminRequestsPage() {
 
   const handleManualAssign = async () => {
     setAssignError("");
+    setAssignSuccess(null);
     if (!selectedWarehouseId || !emailsInput.trim()) {
       setAssignError("Please select a warehouse and enter at least one email.");
       return;
@@ -116,17 +124,29 @@ export default function AdminRequestsPage() {
           warehouseId: selectedWarehouseId,
           emails,
           role: selectedRole,
+          validityDays: durationDays,
         })
       });
 
+      const data = await res.json();
       if (res.ok) {
+        const warehouseName =
+          data.warehouseName ||
+          warehouses.find((w: any) => w._id === selectedWarehouseId)?.name ||
+          selectedWarehouseId;
+        setAssignSuccess({
+          emails: Array.isArray(data.emails) ? data.emails : emails,
+          warehouseName,
+          role: data.role || selectedRole,
+          validityDays: Number(data.validityDays || durationDays),
+          expiresAt: data.expiresAt || "",
+        });
         setSelectedWarehouseId("");
         setEmailsInput("");
         setSelectedRole("STAFF");
+        setDurationDays(365);
         await fetchData();
-        alert("Access granted successfully!");
       } else {
-        const data = await res.json();
         setAssignError(data.error || "Failed to assign access.");
       }
     } catch (e) {
@@ -241,6 +261,54 @@ export default function AdminRequestsPage() {
             </div>
           )}
 
+          {assignSuccess && (
+            <div className="px-5 py-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-800 dark:text-emerald-200 text-sm space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-black text-emerald-700 dark:text-emerald-300">
+                  Access granted successfully
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setAssignSuccess(null)}
+                  className="text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:underline"
+                >
+                  Dismiss
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-xs">
+                <div>
+                  <span className="font-bold">Authorized Email IDs:</span>{" "}
+                  <span>{assignSuccess.emails.join(", ")}</span>
+                </div>
+                <div>
+                  <span className="font-bold">Assigned Warehouse:</span>{" "}
+                  <span>{assignSuccess.warehouseName}</span>
+                </div>
+                <div>
+                  <span className="font-bold">Assigned Role:</span>{" "}
+                  <span>{assignSuccess.role === "WAREHOUSE_ADMIN" ? "Warehouse Admin" : "Staff"}</span>
+                </div>
+                <div>
+                  <span className="font-bold">Selected Validity:</span>{" "}
+                  <span>{assignSuccess.validityDays === 30 ? "1 Month (30 Days)" : "1 Year (365 Days)"}</span>
+                </div>
+                {assignSuccess.expiresAt && (
+                  <div className="sm:col-span-2">
+                    <span className="font-bold">Exact Expiry Date:</span>{" "}
+                    <span>
+                      {new Date(assignSuccess.expiresAt).toLocaleString("en-IN", {
+                        timeZone: "Asia/Kolkata",
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      })}{" "}
+                      IST
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Target Warehouse */}
             <div className="space-y-2">
@@ -277,6 +345,19 @@ export default function AdminRequestsPage() {
                 One warehouse can only have <strong>one</strong> Warehouse Admin. One Google account can only be Warehouse Admin for <strong>one</strong> warehouse.
               </div>
             )}
+
+            {/* Access Validity */}
+            <div className="space-y-2 md:col-span-2">
+              <label className="text-xs font-bold text-muted-foreground px-1">⏳ Access Validity</label>
+              <select
+                value={durationDays}
+                onChange={(e) => setDurationDays(Number(e.target.value) as 30 | 365)}
+                className="w-full h-12 bg-muted rounded-[1rem] px-4 border border-border focus:ring-2 focus:ring-primary font-bold text-sm outline-none appearance-none"
+              >
+                <option value={30}>1 Month (30 Days)</option>
+                <option value={365}>1 Year (365 Days)</option>
+              </select>
+            </div>
 
             {/* Google Email IDs */}
             <div className="space-y-2">

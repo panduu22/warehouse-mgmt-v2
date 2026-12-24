@@ -65,22 +65,29 @@ export function WarehouseSwitcher() {
         }
     };
 
+    const showTrialBadge = Boolean(activeWarehouse?.isTrial);
+
     // If assigned to a single warehouse, render a static, non-clickable label
     if (capabilities?.isSingleWarehouseUser) {
         return (
-            <div className="w-[240px] h-12 flex items-center gap-3 px-4 rounded-xl border border-border bg-card/50 backdrop-blur-sm shrink-0 text-left cursor-default select-none">
+            <div className="w-[240px] max-w-full min-h-12 py-1.5 flex items-center gap-3 px-4 rounded-xl border border-border bg-card/50 backdrop-blur-sm shrink-0 text-left cursor-default select-none">
                 {ctxLoading ? (
                     <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
                 ) : (
-                    <Building2 className="w-5 h-5 text-primary" />
+                    <Building2 className="w-5 h-5 text-primary shrink-0" />
                 )}
                 <div className="flex flex-col items-start min-w-0 flex-1">
-                    <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground leading-none mb-1">
+                    <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground leading-none mb-0.5">
                         Storage Unit
                     </span>
-                    <span className="text-sm font-bold truncate text-foreground">
+                    <span className="text-sm font-bold truncate w-full text-foreground leading-tight">
                         {activeWarehouse?.name || "Loading..."}
                     </span>
+                    {showTrialBadge && (
+                        <span className="mt-0.5 inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 leading-none">
+                            FREE TRIAL
+                        </span>
+                    )}
                 </div>
             </div>
         );
@@ -93,22 +100,27 @@ export function WarehouseSwitcher() {
                     render={
                         <button
                             suppressHydrationWarning
-                            className="w-[240px] h-12 flex items-center gap-3 px-4 rounded-xl border border-border bg-card/50 backdrop-blur-sm hover:bg-muted/50 transition-all shrink-0 text-left outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                            className="w-[240px] max-w-full min-h-12 py-1.5 flex items-center gap-3 px-4 rounded-xl border border-border bg-card/50 backdrop-blur-sm hover:bg-muted/50 transition-all shrink-0 text-left outline-none focus-visible:ring-2 focus-visible:ring-primary"
                         >
                             {ctxLoading ? (
                                 <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
                             ) : (
-                                <Building2 className="w-5 h-5 text-primary" />
+                                <Building2 className="w-5 h-5 text-primary shrink-0" />
                             )}
                             <div className="flex flex-col items-start min-w-0 flex-1">
-                                <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground leading-none mb-1">
+                                <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground leading-none mb-0.5">
                                     Storage Unit
                                 </span>
-                                <span className="text-sm font-bold truncate text-foreground">
+                                <span className="text-sm font-bold truncate w-full text-foreground leading-tight">
                                     {activeWarehouse?.name || "Select Unit"}
                                 </span>
+                                {showTrialBadge && (
+                                    <span className="mt-0.5 inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 leading-none">
+                                        FREE TRIAL
+                                    </span>
+                                )}
                             </div>
-                            <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                            <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />
                         </button>
                     }
                 />

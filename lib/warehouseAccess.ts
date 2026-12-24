@@ -211,3 +211,68 @@ export function computeCapabilities(
         isSingleWarehouseUser: assignedWarehouseIds.length === 1,
     };
 }
+
+/**
+ * Determines whether a warehouse is currently on a 30-day trial.
+ * Checks warehouse-level `accessValidityDays` first, then the user's assignment
+ * `validityDays`, and finally exact granted duration (`expiresAt - grantedAt === 30 days`)
+ * for 30-day assignments created before `validityDays` was persisted.
+ */
+export function isAssignmentTrial(
+    warehouse: { accessValidityDays?: number | null } | null | undefined,
+    assignment?: { validityDays?: number | null; grantedAt?: Date | string | null; expiresAt?: Date | string | null } | null
+): boolean {
+    if (warehouse?.accessValidityDays !== undefined && warehouse?.accessValidityDays !== null) {
+        return warehouse.accessValidityDays === 30;
+    }
+    if (assignment?.validityDays !== undefined && assignment?.validityDays !== null) {
+        return assignment.validityDays === 30;
+    }
+    if (assignment?.grantedAt && assignment?.expiresAt) {
+        const grantedMs = new Date(assignment.grantedAt).getTime();
+        const expiresMs = new Date(assignment.expiresAt).getTime();
+        if (Number.isFinite(grantedMs) && Number.isFinite(expiresMs)) {
+            const grantedDays = Math.round((expiresMs - grantedMs) / (24 * 60 * 60 * 1000));
+            return grantedDays === 30;
+        }
+    }
+    return false;
+}
+
+/**
+ * Resolves trial status for any viewer (including SUPER_ADMIN), falling back to
+ * the warehouse's assigned user record if `warehouse.accessValidityDays` is unset.
+ */
+export async function resolveWarehouseTrialStatus(
+    warehouse: any,
+    viewerUser?: any
+): Promise<boolean> {
+    if (!warehouse?._id) return false;
+    const whIdStr = warehouse._id.toString();
+
+    if (warehouse.accessValidityDays !== undefined && warehouse.accessValidityDays !== null) {
+        return warehouse.accessValidityDays === 30;
+    }
+
+    const viewerAssignment = (viewerUser?.assignedWarehouses ?? []).find(
+        (w: any) => (w.warehouseId?._id ?? w.warehouseId)?.toString() === whIdStr
+    );
+    if (viewerAssignment) {
+        return isAssignmentTrial(warehouse, viewerAssignment);
+    }
+
+    // For SUPER_ADMIN viewing a warehouse without warehouse-level accessValidityDays,
+    // check the assigned user / warehouse admin record.
+    const assignedUser = await User.findOne({
+        ...(warehouse.adminId
+            ? { $or: [{ _id: warehouse.adminId }, { "assignedWarehouses.warehouseId": warehouse._id }] }
+            : { "assignedWarehouses.warehouseId": warehouse._id }),
+    })
+        .select("assignedWarehouses")
+        .lean() as any;
+
+    const targetAssignment = (assignedUser?.assignedWarehouses ?? []).find(
+        (w: any) => (w.warehouseId?._id ?? w.warehouseId)?.toString() === whIdStr
+    );
+    return isAssignmentTrial(warehouse, targetAssignment);
+}

@@ -6,7 +6,7 @@ import mongoose from "mongoose";
 import User from "@/models/User";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-import { requireWarehouseAccess } from "@/lib/warehouseAccess";
+import { requireWarehouseAccess, resolveWarehouseTrialStatus } from "@/lib/warehouseAccess";
 
 export const dynamic = "force-dynamic";
 
@@ -51,6 +51,8 @@ export async function GET() {
             const dbWarehouse = user.activeWarehouseId as unknown as {
                 _id: mongoose.Types.ObjectId;
                 name: string;
+                adminId?: mongoose.Types.ObjectId;
+                accessValidityDays?: number;
             };
             const warehouseIdStr = dbWarehouse._id.toString();
             const warehouseName: string = dbWarehouse.name;
@@ -66,9 +68,12 @@ export async function GET() {
                     // @ts-ignore
                     cookieStore.set("activeWarehouseName", warehouseName, { path: "/" });
                 }
+                const isTrial = await resolveWarehouseTrialStatus(dbWarehouse, user);
+
                 return NextResponse.json({
                     activeWarehouseId: warehouseIdStr,
                     activeWarehouseName: warehouseName,
+                    isTrial,
                 });
             }
         }
@@ -78,9 +83,11 @@ export async function GET() {
             // SUPER_ADMIN: fall back to main warehouse
             const mainWarehouse = await Warehouse.findOne({ isMain: true });
             if (mainWarehouse) {
+                const isTrial = await resolveWarehouseTrialStatus(mainWarehouse, user);
                 return NextResponse.json({
                     activeWarehouseId: mainWarehouse._id,
                     activeWarehouseName: mainWarehouse.name,
+                    isTrial,
                 });
             }
         } else if (assignedWarehouseIds.length > 0) {
@@ -96,9 +103,12 @@ export async function GET() {
                 cookieStore.set("activeWarehouseId", firstAssigned._id.toString(), { path: "/" });
                 // @ts-ignore
                 cookieStore.set("activeWarehouseName", firstAssigned.name, { path: "/" });
+                const isTrial = await resolveWarehouseTrialStatus(firstAssigned, user);
+
                 return NextResponse.json({
                     activeWarehouseId: firstAssigned._id,
                     activeWarehouseName: firstAssigned.name,
+                    isTrial,
                 });
             }
         }

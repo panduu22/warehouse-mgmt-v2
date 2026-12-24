@@ -6,7 +6,7 @@ import Warehouse from "@/models/Warehouse";
 import User from "@/models/User";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-import { requireWarehouseAccess } from "@/lib/warehouseAccess";
+import { requireWarehouseAccess, resolveWarehouseTrialStatus } from "@/lib/warehouseAccess";
 
 export async function POST(req: Request) {
     try {
@@ -39,13 +39,16 @@ export async function POST(req: Request) {
             return NextResponse.json({ error: "Not found" }, { status: 404 });
         }
 
+        let updatedUser: any = null;
         // Update user's active warehouse preference in DB
         if (session.user?.email) {
-            await User.findOneAndUpdate(
+            updatedUser = await User.findOneAndUpdate(
                 { email: session.user.email },
-                { activeWarehouseId: warehouseId }
-            );
+                { activeWarehouseId: warehouseId },
+                { new: true }
+            ).lean();
         }
+        const isTrial = await resolveWarehouseTrialStatus(warehouse, updatedUser);
 
         // Set cookies
         const maxAge = isSuperAdmin ? 60 * 60 * 24 * 36500 : 60 * 60 * 24 * 365;
@@ -63,6 +66,7 @@ export async function POST(req: Request) {
             success: true,
             activeWarehouseId: warehouse._id,
             activeWarehouseName: warehouse.name,
+            isTrial,
         });
     } catch (error) {
         console.error(error);

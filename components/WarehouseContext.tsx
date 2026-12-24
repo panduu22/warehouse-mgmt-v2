@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 const WarehouseContext = createContext<any>(null);
 
 export function WarehouseProvider({ children }: { children: React.ReactNode }) {
-    const [activeWarehouse, setActiveWarehouse] = useState<{ id: string, name: string } | null>(null);
+    const [activeWarehouse, setActiveWarehouse] = useState<{ id: string, name: string, isTrial?: boolean } | null>(null);
     const [warehouses, setWarehouses] = useState<any[]>([]);
     const [capabilities, setCapabilities] = useState<{
         canSwitchWarehouse: boolean;
@@ -36,12 +36,16 @@ export function WarehouseProvider({ children }: { children: React.ReactNode }) {
 
         // 2. Fetch ground truth active warehouse and list of allowed warehouses/capabilities
         Promise.all([
-            fetch("/api/warehouses/active").then(res => res.json()),
-            fetch("/api/warehouses").then(res => res.json())
+            fetch("/api/warehouses/active", { cache: "no-store" }).then(res => res.json()),
+            fetch("/api/warehouses", { cache: "no-store" }).then(res => res.json())
         ])
         .then(([activeData, warehousesData]) => {
             if (activeData.activeWarehouseId) {
-                const active = { id: activeData.activeWarehouseId, name: activeData.activeWarehouseName };
+                const active = {
+                    id: activeData.activeWarehouseId,
+                    name: activeData.activeWarehouseName,
+                    isTrial: Boolean(activeData.isTrial),
+                };
                 setActiveWarehouse(active);
                 localStorage.setItem("activeWarehouse", JSON.stringify(active));
             }
@@ -65,12 +69,16 @@ export function WarehouseProvider({ children }: { children: React.ReactNode }) {
 
             if (res.ok) {
                 const data = await res.json();
-                const active = { id: data.activeWarehouseId, name: data.activeWarehouseName };
+                const active = {
+                    id: data.activeWarehouseId,
+                    name: data.activeWarehouseName,
+                    isTrial: Boolean(data.isTrial),
+                };
                 setActiveWarehouse(active);
                 localStorage.setItem("activeWarehouse", JSON.stringify(active));
                 
                 // Refetch warehouses/capabilities to refresh state
-                const whRes = await fetch("/api/warehouses");
+                const whRes = await fetch("/api/warehouses", { cache: "no-store" });
                 if (whRes.ok) {
                     const whData = await whRes.json();
                     setWarehouses(whData.warehouses);

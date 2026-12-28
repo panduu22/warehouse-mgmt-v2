@@ -7,6 +7,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { cookies } from "next/headers";
 import Warehouse from "@/models/Warehouse";
+import { toPacksAndBottles } from "@/lib/stock-utils";
 
 export const dynamic = "force-dynamic";
 
@@ -98,14 +99,28 @@ export async function GET(req: Request) {
             .lean();
 
         // Aggregate sales per vehicle
-        const salesByVehicle: Record<string, { totalSales: number; totalBottles: number; tripCount: number }> = {};
+        const salesByVehicle: Record<string, {
+            totalSales: number;
+            totalBottles: number;
+            totalCases: number;
+            totalLooseBottles: number;
+            tripCount: number;
+            productBottles: Record<string, { bottles: number; bpp: number }>;
+        }> = {};
 
         for (const trip of trips) {
             const vid = trip.vehicleId?.toString();
             if (!vid) continue;
 
             if (!salesByVehicle[vid]) {
-                salesByVehicle[vid] = { totalSales: 0, totalBottles: 0, tripCount: 0 };
+                salesByVehicle[vid] = {
+                    totalSales: 0,
+                    totalBottles: 0,
+                    totalCases: 0,
+                    totalLooseBottles: 0,
+                    tripCount: 0,
+                    productBottles: {},
+                };
             }
 
             salesByVehicle[vid].tripCount += 1;
@@ -119,18 +134,41 @@ export async function GET(req: Request) {
                     const soldPacks = Math.floor(soldQty / bpp);
                     salesByVehicle[vid].totalSales += soldPacks * (product.salePrice || 0);
                     salesByVehicle[vid].totalBottles += soldQty;
+
+                    const pid = product._id ? product._id.toString() : `${product.name || ""}|${bpp}`;
+                    if (!salesByVehicle[vid].productBottles[pid]) {
+                        salesByVehicle[vid].productBottles[pid] = { bottles: 0, bpp };
+                    }
+                    salesByVehicle[vid].productBottles[pid].bottles += soldQty;
                 }
             }
         }
 
+        // Convert each product's total sold bottles into Cases + Loose Bottles using its actual BPP
+        for (const stats of Object.values(salesByVehicle)) {
+            let cases = 0;
+            let loose = 0;
+            for (const entry of Object.values(stats.productBottles)) {
+                const { packs, bottles } = toPacksAndBottles(entry.bottles, entry.bpp);
+                cases += packs;
+                loose += bottles;
+            }
+            stats.totalCases = cases;
+            stats.totalLooseBottles = loose;
+        }
+
         // Build response — attach sales summary to each vehicle
         const result = vehicles.map((v: any) => {
-            const stats = salesByVehicle[v._id.toString()] || { totalSales: 0, totalBottles: 0, tripCount: 0 };
+            const stats = salesByVehicle[v._id.toString()];
             return {
                 _id: v._id,
                 number: v.number,
                 driverName: v.driverName,
-                ...stats,
+                totalSales: stats?.totalSales ?? 0,
+                totalBottles: stats?.totalBottles ?? 0,
+                totalCases: stats?.totalCases ?? 0,
+                totalLooseBottles: stats?.totalLooseBottles ?? 0,
+                tripCount: stats?.tripCount ?? 0,
             };
         });
 

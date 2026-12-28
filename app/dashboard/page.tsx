@@ -15,6 +15,7 @@ import { getTopVehiclesBySales } from "@/lib/dashboardTopVehicles";
 import { getTopSellingProducts } from "@/lib/dashboardTopProducts";
 import { getMostReturnedItems } from "@/lib/dashboardMostReturned";
 import { getMostRestockedItems } from "@/lib/dashboardMostRestocked";
+import { getActiveVehicleLoadingSummary } from "@/lib/vehicleLoadSummary";
 
 async function getData(warehouseIdStr?: string) {
     await dbConnect();
@@ -187,7 +188,8 @@ async function getData(warehouseIdStr?: string) {
         topVehicles: topVehiclesAgg,
         mostRestocked: enhancedMostRestocked,
         mostReturned: enhancedMostReturned,
-        recentActivity: combinedActivity
+        recentActivity: combinedActivity,
+        activeVehicleLoading: await getActiveVehicleLoadingSummary(filter),
     };
 }
 

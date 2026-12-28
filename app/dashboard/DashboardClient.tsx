@@ -390,6 +390,41 @@ export function DashboardClient({ initialData, user, warehouses }: { initialData
                         subtitle="Balance payments received"
                     />
                 </motion.div>
+
+                <motion.div variants={itemVariants}>
+                    <div className="bg-card border border-border rounded-2xl p-5 shadow-erp-card hover:shadow-erp-hover transition-all duration-200 h-full flex flex-col justify-between gap-3">
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-muted-foreground tracking-tight">
+                                Active Vehicle Loading
+                            </span>
+                            <div className="w-8 h-8 rounded-xl bg-blue-500/10 text-blue-600 flex items-center justify-center shrink-0">
+                                <Truck className="w-4 h-4" />
+                            </div>
+                        </div>
+                        <div className="space-y-2">
+                            <div>
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                                    Total Quantity Loaded
+                                </p>
+                                <p className="text-sm font-black text-foreground leading-tight mt-0.5">
+                                    {(() => {
+                                        const c = dashboardData.activeVehicleLoading?.totalCases || 0;
+                                        const b = dashboardData.activeVehicleLoading?.totalLooseBottles || 0;
+                                        return `${c.toLocaleString("en-IN")} ${c === 1 ? "Case" : "Cases"} + ${b.toLocaleString("en-IN")} ${b === 1 ? "Bottle" : "Bottles"}`;
+                                    })()}
+                                </p>
+                            </div>
+                            <div className="pt-1.5 border-t border-border/60">
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                                    Total Expected Sales
+                                </p>
+                                <p className="text-lg font-black text-emerald-600 leading-tight mt-0.5">
+                                    ₹{(dashboardData.activeVehicleLoading?.totalExpectedSales || 0).toLocaleString("en-IN")}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </motion.div>
             </motion.div>
 
             {/* Performance Analytics Grid */}

@@ -1,4 +1,6 @@
 import { parsePack, toPacksAndBottles } from "@/lib/stock-utils";
+import Vehicle from "@/models/Vehicle";
+import Trip from "@/models/Trip";
 
 export interface ActiveLoadSummary {
     hasActiveTrip: boolean;
@@ -69,5 +71,70 @@ export function calculateActiveTripLoadSummary(trip: any): ActiveLoadSummary {
         looseBottles,
         totalBottles,
         expectedSales: Math.round(expectedSales),
+    };
+}
+
+export interface ActiveVehicleLoadingSummary {
+    totalCases: number;
+    totalLooseBottles: number;
+    totalExpectedSales: number;
+    activeVehicleCount: number;
+}
+
+/**
+ * Aggregates combined stock loaded (Cases + Loose Bottles) and Expected Sales
+ * across all active, unfinished vehicle trips in the given warehouse filter,
+ * deduplicating by vehicleId (latest active trip per busy vehicle).
+ */
+export async function getActiveVehicleLoadingSummary(
+    warehouseFilter: Record<string, any>
+): Promise<ActiveVehicleLoadingSummary> {
+    const busyVehicles = await Vehicle.find({
+        ...warehouseFilter,
+        status: { $ne: "AVAILABLE" },
+    })
+        .select("_id")
+        .lean();
+
+    if (busyVehicles.length === 0) {
+        return {
+            totalCases: 0,
+            totalLooseBottles: 0,
+            totalExpectedSales: 0,
+            activeVehicleCount: 0,
+        };
+    }
+
+    const busyVehicleIds = busyVehicles.map((v: any) => v._id);
+    const activeTrips = await Trip.find({
+        ...warehouseFilter,
+        vehicleId: { $in: busyVehicleIds },
+        status: { $in: ["LOADED", "RETURNED"] },
+    })
+        .populate("loadedItems.productId", "name pack bottlesPerPack price salePrice")
+        .sort({ createdAt: -1 })
+        .lean();
+
+    const seenVehicles = new Set<string>();
+    let totalCases = 0;
+    let totalLooseBottles = 0;
+    let totalExpectedSales = 0;
+
+    for (const trip of activeTrips as any[]) {
+        const vid = trip.vehicleId?.toString();
+        if (!vid || seenVehicles.has(vid)) continue;
+        seenVehicles.add(vid);
+
+        const summary = calculateActiveTripLoadSummary(trip);
+        totalCases += summary.casesLoaded;
+        totalLooseBottles += summary.looseBottles;
+        totalExpectedSales += summary.expectedSales;
+    }
+
+    return {
+        totalCases,
+        totalLooseBottles,
+        totalExpectedSales,
+        activeVehicleCount: seenVehicles.size,
     };
 }

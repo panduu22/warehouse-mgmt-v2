@@ -15,6 +15,7 @@ import { getTopVehiclesBySales } from "@/lib/dashboardTopVehicles";
 import { getTopSellingProducts } from "@/lib/dashboardTopProducts";
 import { getMostReturnedItems } from "@/lib/dashboardMostReturned";
 import { getMostRestockedItems } from "@/lib/dashboardMostRestocked";
+import { getActiveVehicleLoadingSummary } from "@/lib/vehicleLoadSummary";
 
 export async function GET(req: NextRequest) {
     try {
@@ -104,7 +105,8 @@ export async function GET(req: NextRequest) {
             productsList,
             recentActivityTrips, recentActivityBills, recentActivityRestocks,
             totalOutstandingAgg, collectedTodayAgg, allCollectedAgg,
-            vehiclesWithPendingAgg, todayOutstandingAgg
+            vehiclesWithPendingAgg, todayOutstandingAgg,
+            activeVehicleLoading
         ] = await Promise.all([
             // Primary Bills (Sales)
             Bill.aggregate([
@@ -182,6 +184,7 @@ export async function GET(req: NextRequest) {
                 } },
                 { $group: { _id: null, total: { $sum: "$balanceAmount" } } }
             ]),
+            getActiveVehicleLoadingSummary(warehouseFilter),
         ]);
 
         // Process Products for names and stock snapshot
@@ -275,7 +278,8 @@ export async function GET(req: NextRequest) {
                 todayOutstandingBalance: todayOutstanding,
                 totalCollectedToday: collectedToday,
                 vehiclesWithPendingBalance: vehiclesWithPending,
-            }
+            },
+            activeVehicleLoading,
         });
 
     } catch (error) {

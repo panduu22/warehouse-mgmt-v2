@@ -16,6 +16,8 @@ interface Vehicle {
     driverName: string;
     totalSales: number;
     totalBottles: number;
+    totalCases?: number;
+    totalLooseBottles?: number;
     tripCount: number;
     dailyBalance?: number;
     totalOutstandingBalance?: number;
@@ -42,17 +44,19 @@ interface PaymentRecord {
 
 const formatCurrency = (amount: number) => {
     if (!amount) return "₹0";
-    if (amount >= 100000) return `₹${(amount / 100000).toFixed(2)}L`;
-    if (amount >= 1000) return `₹${(amount / 1000).toFixed(1)}K`;
-    return `₹${amount.toFixed(0)}`;
+    return `₹${amount.toLocaleString("en-IN", { maximumFractionDigits: 20 })}`;
 };
 
-const formatCurrencyFull = (amount: number) =>
-    new Intl.NumberFormat("en-IN", {
-        style: "currency",
-        currency: "INR",
-        maximumFractionDigits: 0,
-    }).format(amount);
+const formatCurrencyFull = (amount: number) => formatCurrency(amount);
+
+const formatStockCasesAndBottles = (v: Vehicle) => {
+    if (typeof v.totalCases === "number" && typeof v.totalLooseBottles === "number") {
+        const caseLabel = v.totalCases === 1 ? "Case" : "Cases";
+        const bottleLabel = v.totalLooseBottles === 1 ? "Bottle" : "Bottles";
+        return `${v.totalCases.toLocaleString("en-IN")} ${caseLabel} + ${v.totalLooseBottles.toLocaleString("en-IN")} ${bottleLabel}`;
+    }
+    return `${v.totalBottles.toLocaleString("en-IN")} bottles`;
+};
 
 // ── Collect Balance Modal ──────────────────────────────────────────────────────
 
@@ -670,7 +674,7 @@ export default function VehiclesPage() {
                                                                 <AlertCircle className="w-3 h-3 text-rose-500 shrink-0" />
                                                                 <div>
                                                                     <p className="text-[9px] font-black text-rose-500/70 uppercase tracking-wider leading-none">Daily Balance</p>
-                                                                    <p className="text-xs font-black text-rose-600">₹{(v.dailyBalance || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })}</p>
+                                                                    <p className="text-xs font-black text-rose-600">{formatCurrency(v.dailyBalance || 0)}</p>
                                                                 </div>
                                                             </div>
                                                         )}
@@ -686,7 +690,7 @@ export default function VehiclesPage() {
                                                                 <p className={clsx("text-[9px] font-black uppercase tracking-wider leading-none", hasBalance ? "text-rose-500/70" : "text-emerald-500/70")}>Outstanding</p>
                                                                 <p className={clsx("text-xs font-black", hasBalance ? "text-rose-600" : "text-emerald-600")}>
                                                                     {hasBalance
-                                                                        ? `₹${(v.totalOutstandingBalance || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`
+                                                                        ? formatCurrency(v.totalOutstandingBalance || 0)
                                                                         : "₹0 Paid"
                                                                     }
                                                                 </p>
@@ -769,7 +773,7 @@ export default function VehiclesPage() {
                                             <div className="mt-4">
                                                 <div className="flex justify-between items-center mb-1">
                                                     <span className="text-xs text-muted-foreground">
-                                                        {v.totalBottles.toLocaleString("en-IN")} bottles
+                                                        {formatStockCasesAndBottles(v)}
                                                     </span>
                                                     <span className="text-xs font-bold text-emerald-500">
                                                         {formatCurrencyFull(v.totalSales)}

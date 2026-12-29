@@ -5,9 +5,11 @@ import { BarChart3 } from 'lucide-react';
 import { DailyAccountsCard } from '@/components/DailyAccountsCard';
 import { AmountPaidCard } from '@/components/AmountPaidCard';
 import { useWarehouse } from '@/components/WarehouseContext';
+import { useSession } from 'next-auth/react';
 import { RestockingDetailsModal } from '@/components/RestockingDetailsModal';
 import { SchemeDetailsModal } from '@/components/SchemeDetailsModal';
 import { PaymentDetailsModal } from '@/components/PaymentDetailsModal';
+import { CompanyDiscountDetailsModal } from '@/components/CompanyDiscountDetailsModal';
 import clsx from 'clsx';
 import { triggerPrint } from '@/lib/printWithFont';
 
@@ -30,6 +32,10 @@ const DEFAULT_MODAL: ModalState = { open: false, from: '', to: '', total: 0 };
 
 export default function DailyAccountsPage() {
   const { activeWarehouse } = useWarehouse();
+  const { data: session } = useSession();
+  const userRole = (session?.user as any)?.role;
+  const canViewCompanyDiscount =
+    userRole === 'SUPER_ADMIN' || userRole === 'WAREHOUSE_ADMIN';
 
   // Track totals from the cards to calculate balance
   const [restockTotal, setRestockTotal] = useState(0);
@@ -47,6 +53,7 @@ export default function DailyAccountsPage() {
   const [restockModal, setRestockModal] = useState<ModalState>(DEFAULT_MODAL);
   const [schemeModal,  setSchemeModal]  = useState<ModalState>(DEFAULT_MODAL);
   const [paymentModal, setPaymentModal] = useState<ModalState>(DEFAULT_MODAL);
+  const [discountModal, setDiscountModal] = useState<ModalState>(DEFAULT_MODAL);
 
   const handlePrint = useCallback((title: string, from: string, to: string, breakdown: { date: string; amount: number }[], total: number) => {
     setActivePrintReport({ title, from, to, breakdown, total });
@@ -73,6 +80,7 @@ export default function DailyAccountsPage() {
   const handleRestockViewDetails  = useCallback((from: string, to: string, total: number) => setRestockModal({ open: true, from, to, total }), []);
   const handleSchemeViewDetails   = useCallback((from: string, to: string, total: number) => setSchemeModal({ open: true, from, to, total }), []);
   const handlePaymentViewDetails  = useCallback((from: string, to: string, total: number) => setPaymentModal({ open: true, from, to, total }), []);
+  const handleDiscountViewDetails = useCallback((from: string, to: string, total: number) => setDiscountModal({ open: true, from, to, total }), []);
 
   // Balance = Total Scheme Value + Total Amount Paid - Total Restocking Price + Total Company Discount
   const balance =
@@ -191,6 +199,17 @@ export default function DailyAccountsPage() {
                 colorClass="text-purple-600"
               />
 
+              {canViewCompanyDiscount && (
+                <DailyAccountsCard
+                  title="Total Company Discount"
+                  apiPath="/api/analytics/daily-company-discount"
+                  responseKey="totalCompanyDiscount"
+                  onPrint={handlePrint}
+                  onViewDetails={handleDiscountViewDetails}
+                  colorClass="text-emerald-600"
+                />
+              )}
+
               {/* Automatic Balance Card */}
               <div className="bg-card rounded-2xl shadow-erp-card border border-border p-6 flex flex-col gap-4">
                 <h2 className="text-base font-bold text-foreground uppercase tracking-wide">Balance</h2>
@@ -240,6 +259,16 @@ export default function DailyAccountsPage() {
             cardTotal={paymentModal.total}
             onMutated={() => refetchPaidRef.current?.()}
           />
+          {canViewCompanyDiscount && (
+            <CompanyDiscountDetailsModal
+              open={discountModal.open}
+              onClose={() => setDiscountModal(DEFAULT_MODAL)}
+              warehouseId={activeWarehouse.id}
+              from={discountModal.from}
+              to={discountModal.to}
+              cardTotal={discountModal.total}
+            />
+          )}
         </>
       )}
     </>

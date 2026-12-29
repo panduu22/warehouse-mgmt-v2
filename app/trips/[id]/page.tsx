@@ -97,8 +97,8 @@ export default function VerifyTripPage({ params }: { params: Promise<{ id: strin
                                 }];
                             }
                         } else {
-                            initial[item.productId._id] = { packs: "0", bottles: "0" };
-                            initialScheme[item.productId._id] = [{ packs: "0", bottles: "0", discount: "0", freeItems: [] }];
+                            initial[item.productId._id] = { packs: "", bottles: "" };
+                            initialScheme[item.productId._id] = [{ packs: "", bottles: "", discount: "", freeItems: [] }];
                         }
                     });
                     setInputs(initial);
@@ -196,7 +196,7 @@ export default function VerifyTripPage({ params }: { params: Promise<{ id: strin
 
     const addSchemeRow = (productId: string) => {
         const currentSlabs = [...(productSchemes[productId] || [])];
-        currentSlabs.push({ packs: "0", bottles: "0", discount: "0", freeItems: [] });
+        currentSlabs.push({ packs: "", bottles: "", discount: "", freeItems: [] });
         setProductSchemes({ ...productSchemes, [productId]: currentSlabs });
     };
 
@@ -550,7 +550,7 @@ export default function VerifyTripPage({ params }: { params: Promise<{ id: strin
                                                             type="number"
                                                             min="0"
                                                             placeholder="P"
-                                                            value={inputs[item.productId._id]?.packs || "0"}
+                                                            value={inputs[item.productId._id]?.packs ?? ""}
                                                             onKeyDown={blockNegativeKey}
                                                             onWheel={blockWheelNeg}
                                                             onChange={(e) => updateInput(item.productId._id, 'packs', e.target.value, 'returns', bpp, undefined, item.qtyLoaded)}
@@ -563,7 +563,7 @@ export default function VerifyTripPage({ params }: { params: Promise<{ id: strin
                                                             type="number"
                                                             min="0"
                                                             placeholder="B"
-                                                            value={inputs[item.productId._id]?.bottles || "0"}
+                                                            value={inputs[item.productId._id]?.bottles ?? ""}
                                                             onKeyDown={blockNegativeKey}
                                                             onWheel={blockWheelNeg}
                                                             onChange={(e) => updateInput(item.productId._id, 'bottles', e.target.value, 'returns', bpp, undefined, item.qtyLoaded)}

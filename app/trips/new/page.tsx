@@ -83,8 +83,8 @@ export default function NewTripPage() {
     // Pack-first selection state
     const [selectedPack, setSelectedPack] = useState("");
     const [selectedFlavour, setSelectedFlavour] = useState("");
-    const [addPacks, setAddPacks] = useState("1");
-    const [addBottles, setAddBottles] = useState("0");
+    const [addPacks, setAddPacks] = useState("");
+    const [addBottles, setAddBottles] = useState("");
 
     // Grouped data: [{ pack, flavours[] }]
     const [packGroups, setPackGroups] = useState<{ pack: string; flavours: string[] }[]>([]);
@@ -168,7 +168,7 @@ export default function NewTripPage() {
         if (selectedPack && selectedFlavour) {
             const prod = products.find(p => p.pack === selectedPack && p.flavour === selectedFlavour);
             setTargetProduct(prod || null);
-            if (prod) { setAddPacks("1"); setAddBottles("0"); }
+            if (prod) { setAddPacks(""); setAddBottles(""); }
         } else {
             setTargetProduct(null);
         }
@@ -198,8 +198,8 @@ export default function NewTripPage() {
             }]);
         }
 
-        setAddPacks("1");
-        setAddBottles("0");
+        setAddPacks("");
+        setAddBottles("");
         setSelectedFlavour(""); // keep pack open so user can add another flavour
     };
 
@@ -433,8 +433,8 @@ export default function NewTripPage() {
                                         onClick={() => {
                                             setSelectedPack(prev => prev === group.pack ? "" : group.pack);
                                             setSelectedFlavour("");
-                                            setAddPacks("1");
-                                            setAddBottles("0");
+                                            setAddPacks("");
+                                            setAddBottles("");
                                         }}
                                         className={clsx(
                                             "w-full text-left px-5 py-3.5 font-bold text-sm transition-all flex items-center justify-between",
@@ -464,8 +464,8 @@ export default function NewTripPage() {
                                                         <button
                                                             onClick={() => {
                                                                 setSelectedFlavour(prev => prev === flav ? "" : flav);
-                                                                setAddPacks("1");
-                                                                setAddBottles("0");
+                                                                setAddPacks("");
+                                                                setAddBottles("");
                                                             }}
                                                             className={clsx(
                                                                 "px-3 py-2.5 w-full text-sm font-bold text-left flex justify-between items-center gap-2 transition-colors",

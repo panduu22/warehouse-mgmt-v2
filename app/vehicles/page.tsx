@@ -634,11 +634,11 @@ export default function VehiclesPage() {
                                             hasBalance ? "border-rose-200 hover:border-rose-300 hover:shadow-erp-hover" : "border-border hover:border-primary/30 hover:shadow-erp-hover"
                                         )}
                                     >
-                                        <div className="flex items-center justify-between gap-4">
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                                             {/* Rank + Icon */}
                                             <Link
                                                 href={`/vehicles/${v._id}`}
-                                                className="flex-1 flex items-center gap-4 min-w-0"
+                                                className="w-full sm:w-auto sm:flex-1 flex items-start sm:items-center gap-3 sm:gap-4 min-w-0"
                                             >
                                                 <div className="relative shrink-0">
                                                     <div className="bg-primary/10 p-4 rounded-xl text-primary border border-primary/20 transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
@@ -701,7 +701,7 @@ export default function VehiclesPage() {
                                             </Link>
 
                                             {/* Sales Stats + Actions */}
-                                            <div className="flex items-center gap-4 shrink-0">
+                                            <div className="w-full sm:w-auto flex items-center justify-between sm:justify-end gap-3 sm:gap-4 pt-3 sm:pt-0 border-t border-border/60 sm:border-t-0 shrink-0">
                                                 {/* Trip count */}
                                                 <div className="hidden sm:block text-center">
                                                     <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">
@@ -713,13 +713,13 @@ export default function VehiclesPage() {
                                                 </div>
 
                                                 {/* Total Sales */}
-                                                <div className="text-right">
+                                                <div className="text-left sm:text-right min-w-0">
                                                     <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">
                                                         Sales
                                                     </p>
                                                     <p
                                                         className={clsx(
-                                                            "text-xl font-black",
+                                                            "text-lg sm:text-xl font-black break-words",
                                                             hasSales ? "text-emerald-500" : "text-muted-foreground"
                                                         )}
                                                     >
@@ -728,7 +728,7 @@ export default function VehiclesPage() {
                                                 </div>
 
                                                 {/* Action buttons */}
-                                                <div className="flex flex-col gap-1.5">
+                                                <div className="flex flex-row sm:flex-col gap-1.5 shrink-0">
                                                     {/* Collect Balance button */}
                                                     {hasBalance && (
                                                         <button
@@ -771,7 +771,7 @@ export default function VehiclesPage() {
                                         {/* Sales Progress Bar (relative to top vehicle) */}
                                         {hasSales && topVehicle?.totalSales > 0 && (
                                             <div className="mt-4">
-                                                <div className="flex justify-between items-center mb-1">
+                                                <div className="flex flex-wrap justify-between items-center gap-x-2 gap-y-0.5 mb-1">
                                                     <span className="text-xs text-muted-foreground">
                                                         {formatStockCasesAndBottles(v)}
                                                     </span>
